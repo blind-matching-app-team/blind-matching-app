@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SidebarNav from '../components/SidebarNav';
 import { clearAuthSession, getUserId } from '../lib/auth';
-import { getMyAccount, getMyPhoto, type MyAccount } from '../api/profile';
+import { getMyAccount, getMyPhoto, withdrawAccount, type MyAccount } from '../api/profile';
 import { readPhotoVerification } from '../api/photoVerification';
 
 import ConfirmModal from '../components/ConfirmModal';
@@ -132,8 +132,38 @@ export default function ProfilePage() {
     navigate('/login', { replace: true });
   };
 
-  const handleDeleteAccount = () => {
+  // The modal closes on confirm, so a ref keeps a second click from sending another DELETE.
+  const withdrawing = useRef(false);
+  const handleDeleteAccount = async () => {
+    if (withdrawing.current) return;
+    withdrawing.current = true;
+    try {
+      await withdrawAccount();
+    } catch (reason) {
+      const code =
+        reason instanceof Error ? (reason.cause as { code?: string } | undefined)?.code : undefined;
+      // USER_001: already withdrawn (e.g. another tab), so finish the sign-out below.
+      if (code !== 'USER_001') {
+        withdrawing.current = false;
+        showToast(reason instanceof Error ? reason.message : toastMessages.networkError);
+        return;
+      }
+    }
+    // Drop this account's local drafts (profile draft holds personal data) on shared devices.
+    try {
+      Object.keys(localStorage)
+        .filter(
+          (key) =>
+            key === `bma_profile_draft_${userId}` ||
+            key.startsWith(`bma_setup_${userId}_`) ||
+            key === `bma-chat-v2-${userId}`,
+        )
+        .forEach((key) => localStorage.removeItem(key));
+    } catch {
+      /* Storage may be unavailable; the server side is already done. */
+    }
     clearAuthSession();
+    showToast('회원탈퇴가 완료됐어요');
     navigate('/login', { replace: true });
   };
 
@@ -245,7 +275,7 @@ export default function ProfilePage() {
         {...confirmationContent.deleteAccount}
         open={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
-        onConfirm={handleDeleteAccount}
+        onConfirm={() => void handleDeleteAccount()}
       />
       <PasswordChangeModal
         open={showPasswordChange}

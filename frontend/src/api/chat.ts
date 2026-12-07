@@ -1,5 +1,5 @@
 import { Client } from '@stomp/stompjs';
-import { apiRequest, getAccessToken } from '../lib/auth';
+import { apiRequest, getAccessToken, refreshAccessToken } from '../lib/auth';
 import {
   loadMessages,
   toMessage,
@@ -43,6 +43,16 @@ export function chatAction(
   );
 }
 
+function tokenExpiresWithin(seconds: number) {
+  try {
+    const payload = getAccessToken().split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload)) as { exp?: number };
+    return !exp || exp * 1000 - Date.now() < seconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
 function socketUrl() {
   const base = import.meta.env.VITE_API_BASE_URL || window.location.origin;
   return `${base.replace(/^http/, 'ws')}/ws/websocket`;
@@ -58,7 +68,12 @@ export function connectChat(roomId: number, receive: (message: Message) => void)
     let settled = false;
     const client = new Client({
       brokerURL: socketUrl(),
-      connectHeaders: { Authorization: `Bearer ${getAccessToken()}` },
+      // Every (re)connect sends a fresh token; a reconnect after 30 minutes would otherwise
+      // keep presenting the expired one.
+      beforeConnect: async () => {
+        if (tokenExpiresWithin(60)) await refreshAccessToken();
+        client.connectHeaders = { Authorization: `Bearer ${getAccessToken()}` };
+      },
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
       reconnectDelay: 2000,
