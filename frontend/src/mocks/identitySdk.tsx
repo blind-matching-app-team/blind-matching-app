@@ -23,13 +23,15 @@ function MockIdentitySdk({
   onCancel: () => void;
 }) {
   const titleId = useId();
-  const [form, setForm] = useState<MockSdkResult>({
+  // The backend stub derives the CI from name|birthDate|phone, so a fixed default would
+  // make every second local account fail as a duplicate (VERIFY_004).
+  const [form, setForm] = useState<MockSdkResult>(() => ({
     carrier: 'SKT',
     name: '홍길동',
     birthDate: '1995-05-05',
     genderCode: 'M',
-    phoneNumber: '01012345678',
-  });
+    phoneNumber: `010${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`,
+  }));
   const update = (change: Partial<MockSdkResult>) => setForm({ ...form, ...change });
   const invalid = !form.name.trim() || !form.birthDate || !/^01\d{8,9}$/.test(form.phoneNumber);
 

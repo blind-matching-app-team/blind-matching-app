@@ -1,28 +1,92 @@
-import { apiRequest } from '../lib/auth';
-import type { Message } from '../lib/chatStore';
+import { Client } from '@stomp/stompjs';
+import { apiRequest, getAccessToken } from '../lib/auth';
+import {
+  loadMessages,
+  toMessage,
+  type Message,
+  type MessageResponse,
+  type Room,
+} from '../lib/chatStore';
 
-export function sendMessage(roomId: number, content: string, clientId: string) {
-  return apiRequest<Message>(
-    `/api/mock/chat/${roomId}/messages`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ content, clientId }),
-    },
+// CHAT_ROOM_API.md §4: same service as STOMP SEND, and broadcast on /topic/chat/{roomId}.
+export async function sendMessage(roomId: number, content: string) {
+  const result = await apiRequest<{ data: MessageResponse }>(
+    `/api/v1/chat/rooms/${roomId}/messages`,
+    { method: 'POST', body: JSON.stringify({ messageType: 'TEXT', content }) },
     true,
   );
+  return toMessage(result.data);
 }
-export function chatAction(roomId: number, action: 'block' | 'leave' | 'report', body = {}) {
+
+export function chatAction(
+  room: Pick<Room, 'id' | 'matchId' | 'partnerUserId'>,
+  action: 'block' | 'leave' | 'report',
+  body: { type?: string; detail?: string } = {},
+) {
+  if (action === 'leave')
+    return apiRequest(`/api/v1/chat/rooms/${room.id}`, { method: 'DELETE' }, true);
+  if (action === 'block')
+    return apiRequest(`/api/v1/users/${room.partnerUserId}/block`, { method: 'POST' }, true);
+  // CHAT_API.md §3
   return apiRequest(
-    `/api/mock/chat/${roomId}/${action}`,
+    '/api/v1/reports',
     {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        targetUserId: room.partnerUserId,
+        reportType: body.type,
+        description: body.detail || null,
+        matchId: room.matchId,
+      }),
     },
     true,
   );
 }
-export async function connectChat(roomId: number, receive: (message: Message) => void) {
-  if (!import.meta.env.DEV) throw new Error('실시간 채팅 연결을 준비 중이에요.');
-  const { connectMockChat } = await import('../mocks/chat');
-  return connectMockChat(roomId, receive);
+
+function socketUrl() {
+  const base = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+  return `${base.replace(/^http/, 'ws')}/ws/websocket`;
+}
+
+/**
+ * Subscribes to /topic/chat/{roomId} (WEBSOCKET.md §3-5). Resolves with a disconnect function
+ * once the first CONNECTED frame arrives; stompjs reconnects on its own and every reconnect
+ * re-subscribes and catches up through REST.
+ */
+export function connectChat(roomId: number, receive: (message: Message) => void) {
+  return new Promise<() => void>((resolve, reject) => {
+    let settled = false;
+    const client = new Client({
+      brokerURL: socketUrl(),
+      connectHeaders: { Authorization: `Bearer ${getAccessToken()}` },
+      heartbeatIncoming: 10000,
+      heartbeatOutgoing: 10000,
+      reconnectDelay: 2000,
+      onConnect: () => {
+        client.subscribe(`/topic/chat/${roomId}`, (frame) =>
+          receive(toMessage(JSON.parse(frame.body) as MessageResponse)),
+        );
+        void loadMessages(roomId).catch(() => {
+          /* The live subscription still delivers new messages. */
+        });
+        if (!settled) {
+          settled = true;
+          resolve(() => void client.deactivate());
+        }
+      },
+      onStompError: (frame) => {
+        if (settled) return;
+        settled = true;
+        void client.deactivate();
+        reject(new Error(frame.headers.message || '실시간 채팅에 연결하지 못했어요.'));
+      },
+      onWebSocketError: () => {
+        if (settled) return;
+        settled = true;
+        void client.deactivate();
+        reject(new Error('실시간 채팅에 연결하지 못했어요.'));
+      },
+    });
+    client.activate();
+  });
 }

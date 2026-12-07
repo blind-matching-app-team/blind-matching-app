@@ -54,6 +54,7 @@ export async function saveProfile(profile: ProfileDraft) {
       body: JSON.stringify({
         nickname: profile.nickname,
         birthDate: profile.birthDate,
+        genderCode: profile.gender || null,
         regionCode: profile.district,
         mbtiCode: profile.mbti,
         heightCm: profile.height ? Number(profile.height) : null,

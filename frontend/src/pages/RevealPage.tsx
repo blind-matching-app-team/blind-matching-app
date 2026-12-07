@@ -38,7 +38,7 @@ function remainingLabel({
 export default function RevealPage() {
   const navigate = useNavigate();
   const showToast = useToast();
-  const roomId = Number(useParams().roomId);
+  const matchId = Number(useParams().matchId);
   const [reveal, setReveal] = useState<RevealState | null>(null);
   const [error, setError] = useState<'notFound' | 'network' | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -49,14 +49,14 @@ export default function RevealPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    readReveal(roomId, controller.signal)
+    readReveal(matchId, controller.signal)
       .then(setReveal)
       .catch((reason) => {
         if (controller.signal.aborted) return;
-        setError(errorCode(reason) === 'MATCH_NOT_FOUND' ? 'notFound' : 'network');
+        setError(errorCode(reason) === 'MATCH_003' ? 'notFound' : 'network');
       });
     return () => controller.abort();
-  }, [roomId, attempt]);
+  }, [matchId, attempt]);
 
   async function run(action: () => Promise<void>) {
     if (pending) return;
@@ -64,14 +64,14 @@ export default function RevealPage() {
     try {
       await action();
     } catch (reason) {
-      if (errorCode(reason) === 'NO_REMATCH_TICKET') setTicketOpen(true);
+      if (errorCode(reason) === 'PAY_007') setTicketOpen(true);
       else showToast(reason instanceof Error ? reason.message : toastMessages.networkError);
     } finally {
       setPending(false);
     }
   }
 
-  if (error === 'notFound' || !Number.isInteger(roomId))
+  if (error === 'notFound' || !Number.isInteger(matchId))
     return (
       <ErrorPage
         title="매칭 정보를 찾을 수 없어요"
@@ -206,7 +206,7 @@ export default function RevealPage() {
                 disabled={!conditionMet || requested || pending}
                 onClick={() =>
                   void run(async () => {
-                    setReveal(await requestNextStage(roomId));
+                    setReveal(await requestNextStage(matchId));
                   })
                 }
               >
@@ -223,7 +223,7 @@ export default function RevealPage() {
           <button
             type="button"
             className="ui-button ui-button--primary reveal-start"
-            onClick={() => navigate(`/chat/${roomId}`)}
+            onClick={() => navigate(`/chat/${reveal.roomId}`)}
           >
             대화 시작하기
           </button>
@@ -250,7 +250,7 @@ export default function RevealPage() {
         onClose={() => setConsentDismissed(true)}
         onConfirm={() =>
           void run(async () => {
-            setReveal(await consentNextStage(roomId));
+            setReveal(await consentNextStage(matchId));
           })
         }
       />
@@ -260,8 +260,13 @@ export default function RevealPage() {
         onClose={() => setRematchOpen(false)}
         onConfirm={() =>
           void run(async () => {
-            await rematch(roomId);
-            navigate('/matching/waiting', { replace: true });
+            const next = await rematch(matchId);
+            setRematchOpen(false);
+            // A waiting partner can be assigned immediately (MATCHING_QUEUE_API.md §7).
+            navigate(
+              next.status === 'matched' ? `/matching/${next.matchId}/reveal` : '/matching/waiting',
+              { replace: true },
+            );
           })
         }
       />

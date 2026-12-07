@@ -1,17 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SidebarNav from '../components/SidebarNav';
 import ConfirmModal from '../components/ConfirmModal';
 import { confirmationContent } from '../components/feedbackContent';
-import { revealBlur, useChatStore } from '../lib/chatStore';
+import { refreshReveal, revealBlur, useChatStore } from '../lib/chatStore';
+import { rematch } from '../api/reveal';
+import { useToast } from '../components/useToast';
 import RevealProgress from '../components/RevealProgress';
 
 export default function HomePage() {
   const navigate = useNavigate();
   const [showRematchConfirm, setShowRematchConfirm] = useState(false);
   const { rooms } = useChatStore();
-  const room = rooms.find((item) => item.id === 1);
-  const [matchState, setMatchState] = useState<'match' | 'empty'>('match');
+  // The in-progress match is the room that is still open (ended rooms stay as history).
+  const room = rooms.find((item) => !item.isClosed);
+  const roomId = room?.id;
+  const showToast = useToast();
+
+  useEffect(() => {
+    if (roomId === undefined) return;
+    refreshReveal(roomId).catch(() => {
+      /* The card keeps the last known progress. */
+    });
+  }, [roomId]);
+
+  // S10-19 from the hub: end the current match and queue right away.
+  const handleRematch = () => {
+    if (!room) return handleStartMatching();
+    rematch(room.matchId)
+      .then((next) =>
+        navigate(
+          next.status === 'matched' ? `/matching/${next.matchId}/reveal` : '/matching/waiting',
+        ),
+      )
+      .catch((error: Error) => showToast(error.message));
+  };
 
   const handleStartMatching = () => {
     navigate('/matching/waiting');
@@ -31,34 +54,9 @@ export default function HomePage() {
             <p className="eyebrow">Main Hub</p>
             <h1>매칭</h1>
           </div>
-
-          <div className="demo-toggle" aria-label="매칭 상태 보기">
-            <button
-              type="button"
-              className={
-                matchState === 'match'
-                  ? 'ui-interactive toggle-button active'
-                  : 'ui-interactive toggle-button'
-              }
-              onClick={() => setMatchState('match')}
-            >
-              매칭 있음
-            </button>
-            <button
-              type="button"
-              className={
-                matchState === 'empty'
-                  ? 'ui-interactive toggle-button active'
-                  : 'ui-interactive toggle-button'
-              }
-              onClick={() => setMatchState('empty')}
-            >
-              매칭 없음
-            </button>
-          </div>
         </header>
 
-        {matchState === 'match' && room ? (
+        {room ? (
           <section className="match-panel">
             <div className="match-card">
               <div className="match-card-header">
@@ -128,7 +126,7 @@ export default function HomePage() {
         {...confirmationContent.rematch}
         open={showRematchConfirm}
         onClose={() => setShowRematchConfirm(false)}
-        onConfirm={handleStartMatching}
+        onConfirm={handleRematch}
       />
     </div>
   );

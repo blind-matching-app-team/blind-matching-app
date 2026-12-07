@@ -4,7 +4,9 @@ import { chatAction, connectChat, sendMessage } from '../api/chat';
 import {
   appendMessage,
   leaveRoom,
+  loadMessages,
   markRoomRead,
+  refreshReveal,
   reportTypes,
   revealBlur,
   useChatStore,
@@ -24,7 +26,7 @@ export default function ChatPage() {
 }
 
 function Conversation({ roomId }: { roomId: number }) {
-  const { rooms } = useChatStore();
+  const { rooms, loaded } = useChatStore();
   const room = rooms.find((item) => item.id === roomId);
   const roomExists = Boolean(room);
   const navigate = useNavigate();
@@ -65,6 +67,15 @@ function Conversation({ roomId }: { roomId: number }) {
     };
   }, [roomId, room?.isClosed, roomExists, connectionAttempt]);
 
+  // Ended rooms have no live connection but stay readable (CHAT_ROOM_API.md BMA-49).
+  useEffect(() => {
+    if (!roomExists) return;
+    loadMessages(roomId).catch(() => setError('메시지를 불러오지 못했어요.'));
+    refreshReveal(roomId).catch(() => {
+      /* The progress bar keeps the last known value. */
+    });
+  }, [roomId, roomExists]);
+
   useEffect(() => {
     const read = () => {
       if (document.visibilityState === 'visible') markRoomRead(roomId);
@@ -72,7 +83,7 @@ function Conversation({ roomId }: { roomId: number }) {
     read();
     document.addEventListener('visibilitychange', read);
     return () => document.removeEventListener('visibilitychange', read);
-  }, [roomId, room?.unreadCount]);
+  }, [roomId, room?.messages.length]);
 
   useEffect(() => {
     const list = messagesRef.current;
@@ -106,7 +117,7 @@ function Conversation({ roomId }: { roomId: number }) {
     setError('');
     const content = draft.trim();
     try {
-      const message = await sendMessage(roomId, content, crypto.randomUUID());
+      const message = await sendMessage(roomId, content);
       stickToBottom.current = true;
       appendMessage(roomId, message);
       setDraft('');
@@ -119,12 +130,12 @@ function Conversation({ roomId }: { roomId: number }) {
   }
 
   async function performAction(kind: 'block' | 'leave' | 'report') {
-    if (busyRef.current) return;
+    if (busyRef.current || !room) return;
     busyRef.current = true;
     setBusy(true);
     setError('');
     try {
-      await chatAction(roomId, kind, { type: reportType, detail: detail.trim() });
+      await chatAction(room, kind, { type: reportType, detail: detail.trim() });
       setAction(null);
       if (kind === 'report') {
         toast('신고가 접수됐어요.');
@@ -142,6 +153,16 @@ function Conversation({ roomId }: { roomId: number }) {
       setBusy(false);
     }
   }
+
+  if (!room && !loaded)
+    return (
+      <div className="hub-shell">
+        <SidebarNav activeItem="chat" />
+        <main className="hub-main ui-empty">
+          <p role="status">채팅방을 불러오고 있어요…</p>
+        </main>
+      </div>
+    );
 
   if (!room)
     return (
