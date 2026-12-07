@@ -114,8 +114,12 @@ export default function ProfileSetupPage() {
       setError(lifestyleError);
       return;
     }
-    if (!form.nickname.trim() || nicknameTooLong) {
-      setError('닉네임을 1~10자로 입력해주세요.');
+    if (Array.from(form.nickname.trim()).length < 2 || nicknameTooLong) {
+      setError('닉네임을 2~10자로 입력해주세요.');
+      return;
+    }
+    if (form.height && (Number(form.height) < 100 || Number(form.height) > 250)) {
+      setError('키는 100~250cm 사이로 입력해주세요.');
       return;
     }
     if (form.province && !form.district) {
@@ -292,7 +296,8 @@ export default function ProfileSetupPage() {
                   <input
                     id="profile-height"
                     type="number"
-                    min="1"
+                    min="100"
+                    max="250"
                     step="1"
                     inputMode="numeric"
                     value={form.height}

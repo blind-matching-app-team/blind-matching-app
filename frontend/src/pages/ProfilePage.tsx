@@ -139,7 +139,7 @@ export default function ProfilePage() {
 
   return (
     <div className="hub-shell chat-shell">
-      <SidebarNav activeItem="mypage" userId={userId ?? 1} />
+      <SidebarNav activeItem="mypage" />
 
       <main className="ui-enter hub-main profile-main">
         <header className="notification-header">

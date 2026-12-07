@@ -45,6 +45,24 @@ export async function uploadProfilePhoto(file: File) {
   );
   return result.data.url;
 }
+// PROFILE_API.md §2. Region codes in data/regions.ts match the backend seed (V7).
 export async function saveProfile(profile: ProfileDraft) {
+  await apiRequest(
+    '/api/v1/users/me/profile',
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        nickname: profile.nickname,
+        birthDate: profile.birthDate,
+        regionCode: profile.district,
+        mbtiCode: profile.mbti,
+        heightCm: profile.height ? Number(profile.height) : null,
+        occupation: profile.occupation || null,
+        introduction: profile.introduction || null,
+      }),
+    },
+    true,
+  );
+  // Lifestyle answers have no backend fields yet, so the mock keeps them with the draft.
   return apiRequest('/api/mock/profile', { method: 'PUT', body: JSON.stringify(profile) }, true);
 }

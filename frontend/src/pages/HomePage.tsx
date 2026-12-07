@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SidebarNav from '../components/SidebarNav';
-import { getUserId } from '../lib/auth';
 import ConfirmModal from '../components/ConfirmModal';
 import { confirmationContent } from '../components/feedbackContent';
 import { revealBlur, useChatStore } from '../lib/chatStore';
@@ -10,7 +9,6 @@ import RevealProgress from '../components/RevealProgress';
 export default function HomePage() {
   const navigate = useNavigate();
   const [showRematchConfirm, setShowRematchConfirm] = useState(false);
-  const userId = getUserId();
   const { rooms } = useChatStore();
   const room = rooms.find((item) => item.id === 1);
   const [matchState, setMatchState] = useState<'match' | 'empty'>('match');
@@ -25,7 +23,7 @@ export default function HomePage() {
 
   return (
     <div className="hub-shell">
-      <SidebarNav activeItem="matching" userId={userId ?? 1} />
+      <SidebarNav activeItem="matching" />
 
       <main className="ui-enter hub-main">
         <header className="hub-header">

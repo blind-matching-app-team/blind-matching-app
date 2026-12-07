@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import { useEffect, useId, useRef, useState } from 'react';
 import ConfirmModal from './ConfirmModal';
 import { confirmationContent } from './feedbackContent';
-import { clearAuthSession } from '../lib/auth';
+import { clearAuthSession, getUserId } from '../lib/auth';
+import { getMyAccount, type MyAccount } from '../api/profile';
 import './SidebarNav.css';
 import { useChatStore } from '../lib/chatStore';
 
@@ -10,9 +11,10 @@ export type SidebarItemId = 'matching' | 'chat' | 'alerts' | 'mypage';
 
 export type SidebarNavProps = {
   activeItem: SidebarItemId;
-  userName?: string;
-  userId?: number | null;
 };
+
+// Shared across page navigations so the footer does not flash empty on every route.
+let cachedAccount: MyAccount | null = null;
 
 const navItems: Array<{ id: SidebarItemId; label: string; badge: number }> = [
   { id: 'matching', label: '매칭', badge: 0 },
@@ -21,8 +23,12 @@ const navItems: Array<{ id: SidebarItemId; label: string; badge: number }> = [
   { id: 'mypage', label: '마이페이지', badge: 0 },
 ];
 
-export default function SidebarNav({ activeItem, userName = '정연', userId = 1 }: SidebarNavProps) {
+export default function SidebarNav({ activeItem }: SidebarNavProps) {
   const navigate = useNavigate();
+  const userId = getUserId();
+  const [account, setAccount] = useState(() =>
+    cachedAccount?.userId === userId ? cachedAccount : null,
+  );
   const { rooms } = useChatStore();
   const unreadTotal = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -30,6 +36,25 @@ export default function SidebarNav({ activeItem, userName = '정연', userId = 1
   const drawerRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
+
+  useEffect(() => {
+    if (userId === null) return;
+    let cancelled = false;
+    getMyAccount()
+      .then((result) => {
+        cachedAccount = result;
+        if (!cancelled) setAccount(result);
+      })
+      .catch(() => {
+        /* Footer falls back to the session user id. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const currentAccount = account?.userId === userId ? account : null;
+  const nickname = currentAccount?.nickname ?? null;
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 860px)');
@@ -112,10 +137,10 @@ export default function SidebarNav({ activeItem, userName = '정연', userId = 1
       </nav>
 
       <div className="sidebar-user">
-        <div className="user-avatar">{userName.charAt(0)}</div>
+        <div className="user-avatar">{Array.from(nickname ?? '')[0] || '•'}</div>
         <div className="user-meta">
-          <strong>{userName}</strong>
-          <span>사용자 #{userId}</span>
+          <strong>{currentAccount ? nickname || '닉네임 미등록' : '내 정보'}</strong>
+          {userId !== null && <span>사용자 #{userId}</span>}
         </div>
       </div>
 
