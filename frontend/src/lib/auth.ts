@@ -54,10 +54,47 @@ export function getAuthHeaders(includeJson = true) {
   return headers;
 }
 
+// AUTH_API.md §4. Refresh tokens rotate and a reused one revokes every session (AUTH_008),
+// so concurrent expired requests must share a single refresh call.
+let pendingRefresh: Promise<'ok' | 'rejected' | 'offline'> | null = null;
+
+function refreshSession() {
+  pendingRefresh ??= (async () => {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) return 'rejected' as const;
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_API_BASE_URL ?? ''}/api/v1/auth/refresh`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ refreshToken }),
+        },
+      );
+      if (!response.ok) return 'rejected' as const;
+      const { data } = (await response.json()) as { data: AuthTokens };
+      setAuthSession(data);
+      return 'ok' as const;
+    } catch {
+      return 'offline' as const;
+    }
+  })().finally(() => {
+    pendingRefresh = null;
+  });
+  return pendingRefresh;
+}
+
+/** Access tokens last 30 minutes; refreshes ahead of a long-lived call such as a STOMP CONNECT. */
+export async function refreshAccessToken() {
+  return (await refreshSession()) === 'ok';
+}
+
 export async function apiRequest<T>(
   input: string,
   init: RequestInit = {},
   requireAuth = false,
+  retried = false,
 ): Promise<T> {
   const headers = new Headers(init.headers ?? {});
 
@@ -86,6 +123,16 @@ export async function apiRequest<T>(
 
     const text = await response.text();
     const payload = text ? JSON.parse(text) : null;
+
+    if (requireAuth && !retried && response.status === 401 && payload?.code === 'AUTH_004') {
+      const refreshed = await refreshSession();
+      if (refreshed === 'ok') return apiRequest<T>(input, init, requireAuth, true);
+      if (refreshed === 'rejected') {
+        // The refresh token is dead too, so nothing but a new login can recover the session.
+        clearAuthSession();
+        if (window.location.pathname !== '/login') window.location.replace('/login');
+      }
+    }
 
     if (!response.ok) {
       const message = payload?.message ?? '요청 처리 중 오류가 발생했습니다.';

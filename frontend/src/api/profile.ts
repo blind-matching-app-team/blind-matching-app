@@ -1,4 +1,4 @@
-import { apiRequest, getAuthHeaders } from '../lib/auth';
+import { apiRequest, getAuthHeaders, refreshAccessToken } from '../lib/auth';
 import type { ProfileDraft } from '../lib/profileDraft';
 
 export type MyAccount = {
@@ -8,6 +8,11 @@ export type MyAccount = {
   // False for social-only accounts: S8-16 is hidden (ACCOUNT_API.md §4).
   passwordSet?: boolean;
 };
+
+// ACCOUNT_API.md §3. Ends matches, revokes every token and anonymizes the account in one go.
+export async function withdrawAccount() {
+  await apiRequest('/api/v1/users/me', { method: 'DELETE' }, true);
+}
 
 // Phase 2 contract; swap for PUT /api/v1/users/me/password when integrated.
 export async function changePassword(currentPassword: string, newPassword: string) {
@@ -25,11 +30,15 @@ export async function getMyAccount() {
 
 export async function getMyPhoto(signal: AbortSignal) {
   const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
-  const response = await fetch(`${baseUrl}/api/v1/users/me/image/content`, {
-    headers: getAuthHeaders(false),
-    credentials: 'include',
-    signal,
-  });
+  const load = () =>
+    fetch(`${baseUrl}/api/v1/users/me/image/content`, {
+      headers: getAuthHeaders(false),
+      credentials: 'include',
+      signal,
+    });
+  let response = await load();
+  // Binary response, so apiRequest's expired-token retry is repeated here.
+  if (response.status === 401 && (await refreshAccessToken())) response = await load();
   if (response.status === 204) return null;
   if (!response.ok) throw new Error('프로필 사진을 불러오지 못했어요.');
   return response.blob();
