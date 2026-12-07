@@ -4,6 +4,7 @@ import {
   cancelMatching,
   joinMatching,
   MATCHING_TIMEOUT_MS,
+  matchingErrorCode,
   readMatching,
   type MatchingState,
 } from '../api/matching';
@@ -19,7 +20,8 @@ export default function MatchingWaitingPage() {
   const [state, setState] = useState<MatchingState | null>(null);
   const [now, setNow] = useState(Date.now);
   const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState(false);
+  // true: network failure; string: a server refusal to show as is (MATCH_006).
+  const [error, setError] = useState<boolean | string>(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const cancelPending = useRef(false);
@@ -33,8 +35,9 @@ export default function MatchingWaitingPage() {
       if (controller.signal.aborted || cancelPending.current) return;
       setState(next);
       setNow(Date.now());
-      if (next.status === 'matched') navigate(`/matching/${next.roomId}/reveal`, { replace: true });
-      if (next.status === 'waiting') timer = setTimeout(() => void poll(), 1000);
+      if (next.status === 'matched')
+        navigate(`/matching/${next.matchId}/reveal`, { replace: true });
+      if (next.status === 'waiting') timer = setTimeout(() => void poll(), 2000);
       else setConfirmOpen(false);
     }
     async function poll() {
@@ -44,10 +47,18 @@ export default function MatchingWaitingPage() {
         if (!controller.signal.aborted && !cancelPending.current) setError(true);
       }
     }
-    void joinMatching(controller.signal)
+    void joinMatching()
       .then(apply)
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        const code = matchingErrorCode(reason);
+        if (code === 'VERIFY_001') {
+          showToast('본인인증을 완료해야 매칭을 시작할 수 있어요');
+          navigate('/identity-verification', { replace: true });
+        } else if (code === 'MATCH_005') {
+          showToast('성별과 지역까지 프로필을 완성해야 매칭할 수 있어요');
+          navigate('/profile/edit', { replace: true });
+        } else setError(code === 'MATCH_006' ? (reason as Error).message : true);
       });
     const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => {
@@ -56,7 +67,7 @@ export default function MatchingWaitingPage() {
       clearTimeout(timer);
       clearInterval(clock);
     };
-  }, [attempt, navigate]);
+  }, [attempt, navigate, showToast]);
 
   function retry() {
     setError(false);
@@ -71,7 +82,7 @@ export default function MatchingWaitingPage() {
     try {
       const result = await cancelMatching();
       if (!mounted.current) return;
-      navigate(result?.status === 'matched' ? `/matching/${result.roomId}/reveal` : '/', {
+      navigate(result?.status === 'matched' ? `/matching/${result.matchId}/reveal` : '/', {
         replace: true,
       });
     } catch {
@@ -136,7 +147,11 @@ export default function MatchingWaitingPage() {
               {time}
             </p>
           )}
-          {error && <p className="matching-elapsed">{toastMessages.networkError}</p>}
+          {error && (
+            <p className="matching-elapsed">
+              {typeof error === 'string' ? error : toastMessages.networkError}
+            </p>
+          )}
         </div>
         <div className="matching-waiting-actions">
           {empty || error ? (

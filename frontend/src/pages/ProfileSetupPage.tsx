@@ -122,8 +122,13 @@ export default function ProfileSetupPage() {
       setError('키는 100~250cm 사이로 입력해주세요.');
       return;
     }
-    if (form.province && !form.district) {
-      setError('시/군/구까지 선택해주세요.');
+    // Matching (MATCH_005) needs gender and region on top of the S3 basics.
+    if (!form.gender) {
+      setError('성별을 선택해주세요.');
+      return;
+    }
+    if (!form.district) {
+      setError(form.province ? '시/군/구까지 선택해주세요.' : '지역을 선택해주세요.');
       return;
     }
     if (step < lifestyleSteps.length) moveTo(step + 1);
@@ -242,7 +247,24 @@ export default function ProfileSetupPage() {
                 />
               </div>
               <div className="profile-setup-field">
-                <label htmlFor="profile-province">지역</label>
+                <label htmlFor="profile-gender">
+                  성별 <span>(필수)</span>
+                </label>
+                <select
+                  id="profile-gender"
+                  required
+                  value={form.gender}
+                  onChange={(e) => update({ gender: e.target.value })}
+                >
+                  <option value="">성별 선택</option>
+                  <option value="MALE">남성</option>
+                  <option value="FEMALE">여성</option>
+                </select>
+              </div>
+              <div className="profile-setup-field">
+                <label htmlFor="profile-province">
+                  지역 <span>(필수)</span>
+                </label>
                 <div className="profile-region-selects">
                   <select
                     id="profile-province"

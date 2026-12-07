@@ -9,7 +9,7 @@ import { useToast } from '../components/useToast';
 
 export default function ChatListPage() {
   const navigate = useNavigate();
-  const { rooms } = useChatStore();
+  const { rooms, loaded } = useChatStore();
   const [leaving, setLeaving] = useState<number | null>(null);
   const toast = useToast();
   const handleOpenRoom = (roomId: number) => {
@@ -29,7 +29,11 @@ export default function ChatListPage() {
           <h1>채팅목록</h1>
         </header>
 
-        {rooms.length === 0 ? (
+        {!loaded ? (
+          <p className="ui-empty" role="status">
+            채팅방을 불러오고 있어요…
+          </p>
+        ) : rooms.length === 0 ? (
           <section className="ui-empty chat-empty">
             <div className="empty-icon" aria-hidden="true">
               <span>💬</span>
@@ -94,10 +98,10 @@ export default function ChatListPage() {
         open={leaving !== null}
         onClose={() => setLeaving(null)}
         onConfirm={() => {
-          if (leaving === null) return;
-          const roomId = leaving;
-          void chatAction(roomId, 'leave')
-            .then(() => leaveRoom(roomId))
+          const room = rooms.find((item) => item.id === leaving);
+          if (!room) return;
+          void chatAction(room, 'leave')
+            .then(() => leaveRoom(room.id))
             .catch((error: Error) => toast(error.message));
         }}
       />

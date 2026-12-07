@@ -53,7 +53,7 @@ const router = createBrowserRouter([
         element: <MatchingWaitingPage />,
       },
       {
-        path: '/matching/:roomId/reveal',
+        path: '/matching/:matchId/reveal',
         element: <RevealPage />,
       },
       {

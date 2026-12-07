@@ -4,6 +4,7 @@ import { emptyLifestyle, type ProfileLifestyle } from './profileLifestyle';
 export type ProfileDraft = ProfileLifestyle & {
   nickname: string;
   birthDate: string;
+  gender: string;
   province: string;
   district: string;
   mbti: string;
@@ -15,6 +16,7 @@ export const emptyProfile: ProfileDraft = {
   ...emptyLifestyle,
   nickname: '',
   birthDate: '',
+  gender: '',
   province: '',
   district: '',
   mbti: '',

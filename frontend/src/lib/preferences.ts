@@ -47,5 +47,6 @@ export function initialSetupPath(profileCompleted: boolean) {
   )
     return '/profile/edit';
   if (!mock || !localStorage.getItem(setupKey('preferences'))) return '/profile/preferences';
-  return localStorage.getItem(setupKey('verified')) === 'true' ? '/' : '/identity-verification';
+  // S5 matching start sends unverified accounts to S15 (VERIFY_001).
+  return '/';
 }
