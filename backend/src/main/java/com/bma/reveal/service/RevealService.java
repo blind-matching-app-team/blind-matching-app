@@ -21,6 +21,8 @@ import com.bma.reveal.entity.RevealProgress;
 import com.bma.reveal.repository.RevealConsentRepository;
 import com.bma.reveal.repository.RevealPolicyRepository;
 import com.bma.reveal.repository.RevealProgressRepository;
+import com.bma.storage.StorageService;
+import com.bma.user.dto.UserDtos.ProfileImageContent;
 import com.bma.user.entity.UserProfile;
 import com.bma.user.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +64,7 @@ public class RevealService {
     private final ProfileMaskingService maskingService;
     private final NotificationService notificationService;
     private final SubscriptionService subscriptionService;
+    private final StorageService storageService;
 
     /**
      * S10 화면 상태를 조회한다.
@@ -155,6 +158,24 @@ public class RevealService {
         UserProfile partnerProfile = profileRepository.findByIdAndDeleted(partnerId, YesNo.N)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROFILE_NOT_FOUND));
         return maskingService.mask(partnerProfile, progress.getCurrentLevel());
+    }
+
+    /**
+     * 상대 사진 파일을 현재 공개 단계에 맞춰 읽는다 (BMA-124).
+     *
+     * <p>전체 공개면 원본, 그 아래 단계면 그 단계용 가공 이미지다. 가공 이미지가 아직 없으면
+     * (BMA-118 결정 전) 비어 있다. 권한은 상대 프로필 조회와 같다.</p>
+     *
+     * @param userId  요청자
+     * @param matchId 매칭 ID
+     * @return 이미지 내용. 이 단계에서 보여줄 사진이 없으면 비어 있음
+     * @throws BusinessException 참여자가 아니거나 종료된 매칭
+     */
+    public Optional<ProfileImageContent> getPartnerImage(Long userId, Long matchId) {
+        Match match = requireParticipant(userId, matchId);
+        RevealProgress progress = requireProgress(matchId);
+        return maskingService.imageFor(match.partnerOf(userId), progress.getCurrentLevel())
+                .map(image -> new ProfileImageContent(storageService.read(image.objectKey()), image.contentType()));
     }
 
     /**

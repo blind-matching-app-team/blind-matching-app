@@ -27,10 +27,15 @@ mk() { local n=$1 g=$2 y=$3 r=$4 extra=$5; local e="bma69-$n-$TS@example.com"
 match() { req POST /api/v1/matching/actions "$2" "{\"targetUserId\":$3,\"actionType\":\"LIKE\"}"; req POST /api/v1/matching/actions "$1" "{\"targetUserId\":$4,\"actionType\":\"LIKE\"}"; }
 send_n() { local t=$1 room=$2 n=$3 i; for i in $(seq 1 "$n"); do req POST "/api/v1/chat/rooms/$room/messages" "$t" "{\"messageType\":\"TEXT\",\"content\":\"msg $i\"}"; done; }
 mask_expect() { local s=$1 len=${#1} vis; vis=$((len / 2)); [ $vis -lt 1 ] && vis=1; printf '%s' "${s:0:vis}"; printf '?%.0s' $(seq 1 $((len - vis))); }
+# 상대 사진 파일(BMA-124): 상태코드와 Content-Type 을 IMG_CODE/IMG_CT 에, 본문은 /tmp/img.$$ 에 둔다.
+PNG=${PNG:-"$(cd "$(dirname "$0")/.." && pwd)/docs/postman/sample-profile.png"}
+img() { local out; out=$(curl -s -o /tmp/img.$$ -w '%{http_code} %{content_type}' "$BASE/api/v1/matches/$1/reveal/partner/image" ${2:+-H "Authorization: Bearer $2"}); IMG_CODE=${out%% *}; IMG_CT=${out#* }; }
 
 step "1. A(남)·B(여, 키 165) 매칭 성사 → 매칭 상세: 실루엣(0), 다음 1단계, 24시간·각자 10개 미충족, 키·이름 비노출, 재매칭권 0"
 mk A M 1995 SEOUL_GANGNAM ''; mk B F 1997 SEOUL_JUNG ',"heightCm":165,"mbtiCode":"INFP"'; NICK_B="리빌B$N"
+curl -s -o /dev/null -X POST "$BASE/api/v1/users/me/image" -H "Authorization: Bearer $TOK_B" -F "file=@$PNG;type=image/png"
 match "$TOK_A" "$TOK_B" "$USER_A" "$USER_B"; MATCH1=$(field matchId); ROOM1=$(field chatRoomId)
+img "$MATCH1" "$TOK_A"; IMG0=$IMG_CODE
 req GET "/api/v1/matches/$MATCH1" "$TOK_A"; REM=$(rv hoursRemainingMinutes)
 check "200 match.matchId, reveal 0·실루엣·next 1·requiredHours 24·hoursSatisfied false·남은 분 1380~1440·requiredPerUser 10·canRequest false, partner nickname/nicknameMasked/heightCm null, rematchTickets 0" "" "$([ "$CODE" = 200 ] && [ "$(field matchId)" = "$MATCH1" ] && [ "$(rv currentLevel)" = 0 ] && [ "$(rv currentLevelName)" = 실루엣 ] && [ "$(rv nextLevel)" = 1 ] && [ "$(rv requiredHours)" = 24 ] && [ "$(rv hoursSatisfied)" = false ] && [ "$REM" -ge 1380 ] && [ "$REM" -le 1440 ] && [ "$(rv requiredMessagesPerUser)" = 10 ] && [ "$(rv canRequest)" = false ] && [ "$(pt nickname)" = null ] && [ "$(pt nicknameMasked)" = null ] && [ "$(pt heightCm)" = null ] && [ "$(field rematchTickets)" = 0 ] && echo true)"
 
@@ -78,7 +83,7 @@ req POST "/api/v1/matches/$MATCH1/reveal-consent" "$TOK_B" '{"consent":true}'; B
 check "leveledUp true, level 1 부분 공개, next 2, 새 단계 동의 PENDING, A 최신 알림 REVEAL_LEVEL_UP" "" "$([ "$B_OK" = true ] && [ "$(field eventCode)" = REVEAL_LEVEL_UP ] && echo true)"
 
 step "12. 부분 공개 상대 프로필 (S10-09/10/18): 이름 앞 절반 + ?, 키 165 노출, 원문 이름은 아직 null"
-req GET "/api/v1/matches/$MATCH1/reveal/partner" "$TOK_A"; EXP=$(mask_expect "$NICK_B")
+req GET "/api/v1/matches/$MATCH1/reveal/partner" "$TOK_A"; EXP=$(mask_expect "$NICK_B"); img "$MATCH1" "$TOK_A"; IMG1=$IMG_CODE
 check "revealLevel 1, nicknameMasked=$EXP, nickname null, heightCm 165, age 존재" "" "$([ "$CODE" = 200 ] && [ "$(field revealLevel)" = 1 ] && [ "$(field nicknameMasked)" = "$EXP" ] && [ "$(field nickname)" = null ] && [ "$(field heightCm)" = 165 ] && [ "$(field age)" != null ] && echo true)"
 
 step "13. 2단계 조건: 각자 25개 → A·B 15개씩 더 → A 요청, B 요청(=동의) → 전체 공개(2)"
@@ -88,6 +93,8 @@ check "A 요청 leveledUp=false → B 요청 leveledUp=true, level 2 전체 공�
 step "14. 전체 공개 상대 프로필: 원문 이름·시군구 지역 / 최고 단계에서 요청 → 400 REVEAL_003 / 상세 progressRate 100·nextLevel null"
 req GET "/api/v1/matches/$MATCH1/reveal/partner" "$TOK_A"; P_OK=$([ "$(field nickname)" = "$NICK_B" ] && [ "$(field nicknameMasked)" = "$NICK_B" ] && [ "$(field regionName)" = 중구 ] && echo true); req POST "/api/v1/matches/$MATCH1/reveal-request" "$TOK_A"; C1=$CODE; R1=$(field code); req GET "/api/v1/matches/$MATCH1" "$TOK_A"
 check "nickname 원문·중구, 400 REVEAL_003, reveal.progressRate 100 nextLevel null" "" "$([ "$P_OK" = true ] && [ "$C1" = 400 ] && [ "$R1" = REVEAL_003 ] && [ "$(rv progressRate)" = 100 ] && [ "$(rv nextLevel)" = null ] && echo true)"
+img "$MATCH1" "$TOK_A"; IMG2=$IMG_CODE; IMG2_CT=$IMG_CT; IMG2_SAME=$(cmp -s /tmp/img.$$ "$PNG" && echo true)
+img "$MATCH1" "$TOK_B"; IMG2_B=$IMG_CODE; img "$MATCH1" "$TOK_C"; IMG_C=$IMG_CODE; img "$MATCH1" ""; IMG_ANON=$IMG_CODE
 
 step "15. 구독자 24시간 스킵: C·D 매칭 + 각자 10개, D 구독 → D canRequest true(hoursSatisfied false), 비구독 C 는 canRequest false·요청 409"
 mk D F 1998 SEOUL_JUNG ''; match "$TOK_C" "$TOK_D" "$USER_C" "$USER_D"; MATCH2=$(field matchId); ROOM2=$(field chatRoomId); send_n "$TOK_C" "$ROOM2" 10; send_n "$TOK_D" "$ROOM2" 10
@@ -103,5 +110,8 @@ step "17. 구 동의 API 호환: 단계 건너뛰기/되돌리기 → 400 REVEAL
 req POST "/api/v1/matches/$MATCH2/reveal/consent" "$TOK_C" '{"revealLevel":1,"consent":true}'; C1=$CODE; R1=$(field code); req POST "/api/v1/matches/$MATCH2/reveal/consent" "$TOK_C" '{"revealLevel":2,"consent":true}'; C2=$CODE; R2=$(field code); req DELETE /api/v1/payments/subscription "$TOK_D"
 check "400 REVEAL_003, 409 REVEAL_002, 해지 200" "" "$([ "$C1" = 400 ] && [ "$R1" = REVEAL_003 ] && [ "$C2" = 409 ] && [ "$R2" = REVEAL_002 ] && [ "$CODE" = 200 ] && echo true)"
 
-rm -f /tmp/body.$$ /tmp/req.$$
+step "18. 상대 사진 파일(BMA-124): 실루엣·부분 공개는 가공 이미지가 없어 204(원본 비노출) → 전체 공개 200 원본 그대로 / 사진 없는 상대 204 / 비참여자 404 / 인증 없이 401"
+check "A→B 0단계 $IMG0·1단계 $IMG1(204) → 2단계 $IMG2(200) $IMG2_CT·바이트 일치 ${IMG2_SAME:-false}, B→A(사진 없음) $IMG2_B(204), C $IMG_C(404), 익명 $IMG_ANON(401)" "" "$([ "$IMG0" = 204 ] && [ "$IMG1" = 204 ] && [ "$IMG2" = 200 ] && [ "$IMG2_CT" = image/png ] && [ "$IMG2_SAME" = true ] && [ "$IMG2_B" = 204 ] && [ "$IMG_C" = 404 ] && [ "$IMG_ANON" = 401 ] && echo true)"
+
+rm -f /tmp/body.$$ /tmp/req.$$ /tmp/img.$$
 echo; echo "RESULT: pass=$PASS fail=$FAIL skip=$SKIP"; [ $FAIL = 0 ]

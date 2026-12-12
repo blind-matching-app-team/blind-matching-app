@@ -1,6 +1,7 @@
 package com.bma.reveal.service;
 
 import com.bma.reveal.dto.RevealDtos.MaskedProfileResponse;
+import com.bma.common.entity.YesNo;
 import com.bma.common.service.RegionService;
 import com.bma.reveal.entity.RevealPolicy;
 import com.bma.user.entity.ProfileImage;
@@ -27,15 +28,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProfileMaskingServiceTest {
 
     private ProfileMaskingService maskingService;
+    private ProfileImageRepository imageRepository;
 
     @BeforeEach
     void setUp() {
-        // 이미지 조회는 이 테스트의 관심사가 아니므로 목으로 대체한다.
+        // 이미지 조회는 mask 테스트의 관심사가 아니므로 목으로 대체한다(imageFor 테스트에서만 결과를 정한다).
         // RegionService 목은 Optional.empty() 를 돌려주므로 지역은 코드 접두 규칙으로 축약된다.
         // UserRepository 목은 Optional.empty() 를 돌려주므로 사진인증 배지는 false 다.
+        imageRepository = Mockito.mock(ProfileImageRepository.class);
         maskingService = new ProfileMaskingService(
-                Mockito.mock(ProfileImageRepository.class), Mockito.mock(RegionService.class),
-                Mockito.mock(UserRepository.class));
+                imageRepository, Mockito.mock(RegionService.class), Mockito.mock(UserRepository.class));
     }
 
     @Test
@@ -98,6 +100,37 @@ class ProfileMaskingServiceTest {
         assertThat(masked.imageKeys()).isEmpty();
     }
 
+    @Test
+    @DisplayName("상대 사진 파일(BMA-124): 전체 공개는 원본 키와 업로드 때 MIME, 부분 공개는 블러 키와 확장자 MIME")
+    void imageFor_picksKeyByLevel() {
+        Mockito.when(imageRepository.findByUserIdAndDeletedOrderByDisplayOrderAsc(1L, YesNo.N))
+                .thenReturn(sampleImages());
+
+        assertThat(maskingService.imageFor(1L, RevealPolicy.LEVEL_FULL))
+                .contains(new ProfileMaskingService.RevealImage("original/1.png", "image/jpeg"));
+        assertThat(maskingService.imageFor(1L, RevealPolicy.LEVEL_PARTIAL))
+                .contains(new ProfileMaskingService.RevealImage("blurred/1.png", "image/png"));
+        assertThat(maskingService.imageFor(1L, RevealPolicy.LEVEL_HIDDEN))
+                .contains(new ProfileMaskingService.RevealImage("silhouette/1.png", "image/png"));
+    }
+
+    @Test
+    @DisplayName("상대 사진 파일(BMA-124): 가공 이미지가 없으면 낮은 단계는 비어 있고 원본이 나가지 않는다 / 사진이 없으면 비어 있다")
+    void imageFor_neverLeaksOriginalBelowFull() {
+        ProfileImage onlyOriginal = new ProfileImage();
+        onlyOriginal.setUserId(1L);
+        onlyOriginal.setOriginalObjectKey("original/2.jpg");
+        onlyOriginal.setContentType("image/jpeg");
+        Mockito.when(imageRepository.findByUserIdAndDeletedOrderByDisplayOrderAsc(1L, YesNo.N))
+                .thenReturn(List.of(onlyOriginal));
+
+        assertThat(maskingService.imageFor(1L, RevealPolicy.LEVEL_HIDDEN)).isEmpty();
+        assertThat(maskingService.imageFor(1L, RevealPolicy.LEVEL_PARTIAL)).isEmpty();
+        assertThat(maskingService.imageFor(1L, RevealPolicy.LEVEL_FULL))
+                .contains(new ProfileMaskingService.RevealImage("original/2.jpg", "image/jpeg"));
+        assertThat(maskingService.imageFor(2L, RevealPolicy.LEVEL_FULL)).isEmpty();
+    }
+
     /**
      * 테스트용 프로필을 만든다.
      *
@@ -125,6 +158,8 @@ class ProfileMaskingServiceTest {
         ProfileImage image = new ProfileImage();
         image.setUserId(1L);
         image.setOriginalObjectKey("original/1.png");
+        // 원본은 확장자와 다르게 둬서, 원본 MIME 은 확장자가 아니라 업로드 때 값을 쓴다는 걸 확인한다.
+        image.setContentType("image/jpeg");
         image.setBlurredObjectKey("blurred/1.png");
         image.setSilhouetteObjectKey("silhouette/1.png");
         return List.of(image);
