@@ -1,7 +1,11 @@
 package com.bma.user.repository;
 
 import com.bma.user.entity.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
@@ -30,6 +34,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * @return 사용자
      */
     Optional<User> findByIdAndDeleted(Long id, String deleted);
+
+    /**
+     * 사용자 행을 잠그고 조회한다. 같은 사용자의 동시 요청을 줄 세울 때 쓴다(BMA-123).
+     *
+     * <p>논리 삭제 여부와 상관없이 잠근다. 호출하는 쪽에서 {@code isDeleted()} 로 거른다.</p>
+     *
+     * @param id 사용자 ID
+     * @return 사용자
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findForUpdate(@Param("id") Long id);
 
     /**
      * 이메일 중복 여부를 확인한다.
