@@ -15,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -134,6 +136,57 @@ public class ProfileMaskingService {
                 })
                 .filter(java.util.Objects::nonNull)
                 .toList();
+    }
+
+    /**
+     * 상대 사진 파일로 내려줄 이미지를 고른다 (BMA-124).
+     *
+     * <p>키 선택은 {@link #selectImageKeys} 와 같다. 그래서 낮은 단계에 원본이 섞여 나갈 수 없고,
+     * 그 단계용 가공 이미지가 아직 없으면 비어 있다(프론트는 기본 아바타).</p>
+     *
+     * @param userId 사진 주인
+     * @param level  적용할 공개 단계
+     * @return 오브젝트 키와 MIME 타입. 사진이 없거나 이 단계용 이미지가 없으면 비어 있음
+     */
+    public Optional<RevealImage> imageFor(Long userId, int level) {
+        return imageRepository.findByUserIdAndDeletedOrderByDisplayOrderAsc(userId, YesNo.N).stream()
+                .findFirst()
+                .flatMap(image -> selectImageKeys(List.of(image), level).stream()
+                        .findFirst()
+                        .map(key -> new RevealImage(key, contentTypeOf(image, key))));
+    }
+
+    /**
+     * 단계에 맞춰 고른 이미지.
+     *
+     * @param objectKey   저장소 키
+     * @param contentType MIME 타입
+     */
+    public record RevealImage(String objectKey, String contentType) {
+    }
+
+    /**
+     * 원본은 업로드 때 검증된 MIME 을 쓴다. 가공본은 확장자로 정한다
+     * (저장소가 확장자를 허용 목록에서만 고르므로 키의 확장자를 믿을 수 있다).
+     */
+    private static String contentTypeOf(ProfileImage image, String key) {
+        if (key.equals(image.getOriginalObjectKey())) {
+            return image.getContentType();
+        }
+        String lower = key.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) {
+            return "image/png";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
+        if (lower.endsWith(".heic")) {
+            return "image/heic";
+        }
+        if (lower.endsWith(".heif")) {
+            return "image/heif";
+        }
+        return "image/jpeg";
     }
 
     /**

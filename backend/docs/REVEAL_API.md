@@ -7,6 +7,7 @@ S10 사양서 v1.6 과 BMA-19 안건1 확정값(2026-08-18)을 반영한다. 공
 | S10-02~06, 09~11, 18 상대 정보·진행바·안내 / S10-19 보유 재매칭권 | `GET /api/v1/matches/{matchId}` |
 | S10-05 진행바, S10-12 다음 단계 칩, S10-14 동의 모달 조건 | `GET /api/v1/matches/{matchId}/reveal` |
 | 상대 프로필만 | `GET /api/v1/matches/{matchId}/reveal/partner` |
+| S10·S5 카드 상대 사진 파일 | `GET /api/v1/matches/{matchId}/reveal/partner/image` (BMA-124, 4-1절) |
 | S10-12 다음 단계 요청하기 | `POST /api/v1/matches/{matchId}/reveal-request` |
 | S10-16 동의하고 열기 / S10-17 나중에 | `POST /api/v1/matches/{matchId}/reveal-consent` |
 | S10-19 재매칭 요청(즉시) | `POST /api/v1/matches/{matchId}/rematch` (BMA-84/66) |
@@ -112,6 +113,26 @@ POST /api/v1/matches/{matchId}/reveal-consent  { "consent": true }
 
 `{ "revealLevel": 1, "consent": true }`. `revealLevel` 은 현재 단계 + 1 이어야 하며(아니면 `400 REVEAL_003`) 나머지는 새 API 와 같다. 기존 컬렉션(BMA-47/53) 호환용으로 남겨 두었다.
 
+## 4-1. 상대 사진 파일 (BMA-124)
+
+```
+GET /api/v1/matches/{matchId}/reveal/partner/image
+```
+
+봉투 없이 **현재 공개 단계에 맞는 상대 이미지 바이트**를 준다. 고르는 규칙은 상대 프로필의 `imageKeys` 와 같다(`ProfileMaskingService`).
+
+| 단계 | 내려주는 이미지 | 없으면 |
+|---|---|---|
+| 2 전체 공개 | 원본 사진 (`Content-Type` 은 업로드 때 검증된 MIME) | 204 (상대가 사진을 안 올림) |
+| 1 부분 공개 | 블러 가공본 | 204 |
+| 0 실루엣 | 실루엣 가공본 | 204 |
+
+- 응답 헤더 `Cache-Control: no-store`. 단계가 바뀌면 같은 주소가 다른 이미지를 주므로 캐시하지 않는다.
+- 가공본(블러·실루엣)은 아직 생성하지 않아 1·0단계는 항상 204 다. 생성 방식은 BMA-118 결정 후 정한다. 서버 생성으로 정해지면 가공본 키만 채우면 이 API 가 그대로 동작한다.
+- **낮은 단계에서 원본이 나가는 일은 없다.** 가공본이 없을 때 원본으로 대신하지 않는다.
+- 비참여자·종료된 매칭 `404 MATCH_003`, 인증 없음 `401`.
+- `<img src>` 는 Authorization 헤더를 못 실으므로 `fetch` 로 받아 `URL.createObjectURL(blob)` 로 그린다. 204 면 기본 아바타.
+
 ---
 
 ## 5. 스키마 (V12)
@@ -128,4 +149,4 @@ POST /api/v1/matches/{matchId}/reveal-consent  { "consent": true }
 ## 7. 검증
 
 - 단위: `RevealPolicyConditionTest`(각자 기준), 기존 `ProfileMaskingServiceTest`·`RevealPolicyProgressTest`
-- 통합: `backend/scripts/verify-reveal.sh` (17 단계, 24시간 경과는 `DB_EXEC_CMD` 로 매칭 일시 조정) / Postman `docs/postman/BMA-69-reveal.postman_collection.json`
+- 통합: `backend/scripts/verify-reveal.sh` (18 단계, 18단계는 상대 사진 파일 BMA-124. 24시간 경과는 `DB_EXEC_CMD` 로 매칭 일시 조정) / Postman `docs/postman/BMA-69-reveal.postman_collection.json`

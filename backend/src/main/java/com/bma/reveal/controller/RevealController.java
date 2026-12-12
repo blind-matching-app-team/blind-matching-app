@@ -13,6 +13,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,6 +48,21 @@ public class RevealController {
     public ApiResponse<MaskedProfileResponse> getPartnerProfile(@AuthenticationPrincipal CustomUserPrincipal principal,
                                                                 @PathVariable Long matchId) {
         return ApiResponse.ok(revealService.getPartnerProfile(principal.userId(), matchId));
+    }
+
+    @Operation(summary = "상대 사진 파일 조회 (S10·S5 카드, BMA-124)",
+            description = "현재 공개 단계에 맞는 상대 이미지 바이트. 전체 공개면 원본, 그 아래는 단계용 가공 이미지가 있을 때만 200, "
+                    + "없으면 204(기본 아바타). 비참여자·종료된 매칭 404 MATCH_003. 토큰이 필요해 fetch 후 blob URL 로 그린다.")
+    @GetMapping("/reveal/partner/image")
+    public ResponseEntity<byte[]> getPartnerImage(@AuthenticationPrincipal CustomUserPrincipal principal,
+                                                  @PathVariable Long matchId) {
+        // 상대 사진은 단계가 바뀌면 달라지고 개인 정보라 어디에도 남기지 않는다.
+        return revealService.getPartnerImage(principal.userId(), matchId)
+                .map(content -> ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType(content.contentType()))
+                        .cacheControl(CacheControl.noStore())
+                        .body(content.bytes()))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @Operation(summary = "다음 단계 요청 (S10-12 칩)",
