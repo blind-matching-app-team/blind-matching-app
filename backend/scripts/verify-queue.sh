@@ -118,5 +118,16 @@ step "18. 정리: 남은 대기 항목 취소 (다른 스위트와 섞이지 않
 for t in "$TOK_A" "$TOK_B" "$TOK_C" "$TOK_D" "$TOK_E" "$TOK_F" "$TOK_G" "$TOK_H" "$TOK_K"; do [ -n "$t" ] && req DELETE $Q "$t"; done; req DELETE /api/v1/payments/subscription "$TOK_A"; req GET $Q "$TOK_K"
 check "K 조회 200 (WAITING 아님)" "" "$([ "$CODE" = 200 ] && [ "$(field status)" != WAITING ] && echo true)"
 
+step "19. 동시 진입(BMA-123): 같은 사용자가 5번 동시에 진입 → 대기 항목 1개·무료 기회 1회만 차감 / 취소 후 남는 항목 없음"
+# 남(선호 남)이라 다른 스위트의 대기자와 맺어지지 않는다.
+mk M M 1995 SEOUL_GANGNAM '{"preferredRegionCode":"SEOUL","preferredGenderCode":"M"}'
+for i in 1 2 3 4 5; do curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE$Q" -H "Authorization: Bearer $TOK_M" > /tmp/conc.$$.$i & done; wait
+OK200=$(cat /tmp/conc.$$.* | grep -c '^200$'); rm -f /tmp/conc.$$.*
+req GET /api/v1/payments/me/items "$TOK_M"; USED=$(free used)
+WAITING_ROWS=""; [ -n "$DB_EXEC_CMD" ] && WAITING_ROWS=$(eval "$DB_EXEC_CMD \"SELECT COUNT(*) FROM MT_MATCH_QUEUE WHERE USER_ID=$USER_M AND QUEUE_STATUS='WAITING'\"" 2>/dev/null | tail -1)
+req DELETE $Q "$TOK_M"; req GET $Q "$TOK_M"; AFTER=$(field status)
+LEFT=""; [ -n "$DB_EXEC_CMD" ] && LEFT=$(eval "$DB_EXEC_CMD \"SELECT COUNT(*) FROM MT_MATCH_QUEUE WHERE USER_ID=$USER_M AND QUEUE_STATUS='WAITING'\"" 2>/dev/null | tail -1)
+check "5건 모두 200, 무료 기회 used=1, WAITING 행 ${WAITING_ROWS:-?}개(1), 취소 후 ${AFTER}·남은 WAITING ${LEFT:-?}개(0)" "" "$([ "$OK200" = 5 ] && [ "$USED" = 1 ] && [ "$AFTER" != WAITING ] && { [ -z "$DB_EXEC_CMD" ] || { [ "$WAITING_ROWS" = 1 ] && [ "$LEFT" = 0 ]; }; } && echo true)"
+
 rm -f /tmp/body.$$ /tmp/req.$$
 echo; echo "RESULT: pass=$PASS fail=$FAIL skip=$SKIP"; [ $FAIL = 0 ]

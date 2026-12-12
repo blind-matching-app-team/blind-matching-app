@@ -450,15 +450,17 @@ public class MatchingService {
      */
     @Transactional
     public QueueStatusResponse joinQueue(Long userId) {
+        // 같은 사용자의 동시 진입을 줄 세운다(BMA-123). 이 트랜잭션의 첫 조회여야 한다:
+        // MySQL 반복 읽기는 첫 일반 조회 시점에 스냅샷을 잡으므로, 잠금보다 먼저 읽으면
+        // 앞선 요청이 커밋한 대기 항목을 보지 못하고 하나를 더 만든다.
+        Optional<User> user = lockUser(userId);
         UserProfile profile = profileRepository.findByIdAndDeleted(userId, YesNo.N)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROFILE_INCOMPLETE));
         if (!profile.isMatchable()) {
             throw new BusinessException(ErrorCode.PROFILE_INCOMPLETE);
         }
         // S4 → S15 관문(BMA-78/79): 본인인증을 마쳐야 매칭 대기열에 들어갈 수 있다. 완료했으면 재인증 없이 통과.
-        boolean identityVerified = userRepository.findByIdAndDeleted(userId, YesNo.N)
-                .map(User::isIdentityVerified)
-                .orElse(false);
+        boolean identityVerified = user.map(User::isIdentityVerified).orElse(false);
         if (!identityVerified) {
             throw new BusinessException(ErrorCode.IDENTITY_REQUIRED);
         }
@@ -511,6 +513,8 @@ public class MatchingService {
      */
     @Transactional
     public RematchResponse rematch(Long userId, Long matchId) {
+        // 진입과 같은 이유로 첫 조회에서 사용자를 잠근다(BMA-123).
+        lockUser(userId);
         Match match = matchRepository.findByIdAndParticipant(matchId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MATCH_NOT_FOUND));
         if (!match.isActive()) {
@@ -529,8 +533,7 @@ public class MatchingService {
                 "진행 중이던 대화가 마무리되었습니다. 새로운 매칭을 시작해 보세요.",
                 "MATCH", matchId);
 
-        queueRepository.findFirstByUserIdAndQueueStatusAndDeleted(userId, MatchQueue.STATUS_WAITING, YesNo.N)
-                .ifPresent(MatchQueue::cancel);
+        cancelWaitingEntries(userId);
         MatchQueue queue = queueRepository.save(
                 MatchQueue.enter(userId, properties.matching().queueExpireMinutes(), MatchQueue.SOURCE_REMATCH));
         queueMatchingService.tryMatch(queue);
@@ -577,9 +580,29 @@ public class MatchingService {
      */
     @Transactional
     public void cancelQueue(Long userId) {
-        queueRepository
-                .findFirstByUserIdAndQueueStatusAndDeleted(userId, MatchQueue.STATUS_WAITING, YesNo.N)
-                .ifPresent(MatchQueue::cancel);
+        // 진행 중인 진입과 엇갈려 취소 뒤에 대기 항목이 새로 생기지 않게 같은 잠금을 잡는다(BMA-123).
+        lockUser(userId);
+        cancelWaitingEntries(userId);
+    }
+
+    /**
+     * 사용자 행을 잠근다. 진입·재매칭·취소가 같은 사용자 안에서 한 번에 하나씩 돌게 한다.
+     *
+     * @param userId 사용자
+     * @return 살아 있는 사용자. 없거나 탈퇴했으면 비어 있음
+     */
+    private Optional<User> lockUser(Long userId) {
+        return userRepository.findForUpdate(userId).filter(u -> !u.isDeleted());
+    }
+
+    /**
+     * 대기 중인 항목을 모두 취소한다. 수정 전에 생긴 중복 항목이 남아 있어도 함께 정리된다.
+     *
+     * @param userId 사용자
+     */
+    private void cancelWaitingEntries(Long userId) {
+        queueRepository.findByUserIdAndQueueStatusAndDeleted(userId, MatchQueue.STATUS_WAITING, YesNo.N)
+                .forEach(MatchQueue::cancel);
     }
 
     /**

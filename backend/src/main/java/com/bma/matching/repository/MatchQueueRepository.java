@@ -28,6 +28,16 @@ public interface MatchQueueRepository extends JpaRepository<MatchQueue, Long> {
     Optional<MatchQueue> findFirstByUserIdAndQueueStatusAndDeleted(Long userId, String status, String deleted);
 
     /**
+     * 사용자의 특정 상태 항목을 모두 조회한다. 취소·재매칭 때 남은 대기 항목을 빠짐없이 정리하는 데 쓴다.
+     *
+     * @param userId  사용자 ID
+     * @param status  상태
+     * @param deleted 논리 삭제 여부
+     * @return 대기열 항목들
+     */
+    List<MatchQueue> findByUserIdAndQueueStatusAndDeleted(Long userId, String status, String deleted);
+
+    /**
      * 특정 시각 이후 특정 재원으로 진입한 횟수(하루 무료 기회 계산).
      *
      * @param userId      사용자
