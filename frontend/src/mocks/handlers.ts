@@ -1,6 +1,4 @@
 import { passwordResetHandlers } from './passwordReset';
-import { profileHandlers } from './profile';
-import { preferenceHandlers } from './preferences';
 import { adminHandlers } from './admin';
 import { identityHandlers } from './identity';
 import { photoVerificationHandlers } from './photoVerification';
@@ -13,7 +11,5 @@ export const handlers = [
   ...photoVerificationHandlers,
   ...paymentHandlers,
   ...accountHandlers,
-  ...preferenceHandlers,
-  ...profileHandlers,
   ...passwordResetHandlers,
 ];

@@ -1,5 +1,6 @@
 import { apiRequest, getAuthHeaders, refreshAccessToken } from '../lib/auth';
-import type { ProfileDraft } from '../lib/profileDraft';
+import { profileKey, type ProfileDraft } from '../lib/profileDraft';
+import { setupKey } from '../lib/preferences';
 
 export type MyAccount = {
   userId: number;
@@ -92,6 +93,9 @@ export async function saveProfile(profile: ProfileDraft) {
     },
     true,
   );
-  // Lifestyle answers have no backend fields yet, so the mock keeps them with the draft.
-  return apiRequest('/api/mock/profile', { method: 'PUT', body: JSON.stringify(profile) }, true);
+  // Lifestyle answers have no backend fields yet, so they stay in the local draft. Written
+  // here rather than through an MSW handler: when the service worker is not controlling the
+  // page, a /api/mock request reaches the real server and fails with a 500.
+  localStorage.setItem(profileKey(), JSON.stringify(profile));
+  localStorage.setItem(setupKey('profile-completed'), 'true');
 }
