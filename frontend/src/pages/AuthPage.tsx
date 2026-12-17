@@ -210,11 +210,6 @@ export default function AuthPage() {
     navigate('/', { replace: true });
   };
 
-  const handleTermsClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    showToast(toastMessages.comingSoon);
-  };
-
   const passwordLineClass = mode === 'signup' ? 'auth-form signup-form' : 'auth-form login-form';
 
   return (
@@ -339,8 +334,12 @@ export default function AuthPage() {
                 }}
               />
               <span>
-                이용약관 및{' '}
-                <a href="#" onClick={handleTermsClick}>
+                {/* New tab: following a link must not wipe what was typed into the form. */}
+                <a href="/terms" target="_blank" rel="noopener noreferrer">
+                  이용약관
+                </a>{' '}
+                및{' '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer">
                   개인정보처리방침
                 </a>
                 에 동의합니다
