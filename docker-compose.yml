@@ -101,6 +101,8 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       BILLING_KEY_SECRET: ${BILLING_KEY_SECRET:-}
       MATCHING_DAILY_FREE_CHANCES: ${MATCHING_DAILY_FREE_CHANCES:-3}
+      # 로컬 QA: 본인인증(S15) 없이 매칭 대기열에 들어갈 수 있게 한다. 운영 배포에는 true 로 둔다.
+      MATCHING_REQUIRE_IDENTITY: ${MATCHING_REQUIRE_IDENTITY:-false}
       MAIL_MODE: ${MAIL_MODE:-log}
       MAIL_FROM: ${MAIL_FROM:-no-reply@bma.local}
       MAIL_HOST: ${MAIL_HOST:-}

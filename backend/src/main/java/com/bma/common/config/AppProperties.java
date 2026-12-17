@@ -210,7 +210,10 @@ public record AppProperties(
      * @param recommendationMaxSize 추천 API가 한 번에 반환할 수 있는 최대 건수
      * @param queueExpireMinutes    매칭 대기열 항목이 만료되기까지의 분
      * @param dailyFreeChances      하루 무료 매칭 대기열 진입 횟수. 넘기면 매칭기회 이용권을 소모한다
+     * @param requireIdentity       대기열 진입 전 본인인증(S15)을 요구할지. 운영은 반드시 true.
+     *                              실제 인증 업체 연동 전 로컬 QA 에서만 false 로 둔다
      */
-    public record Matching(int recommendationMaxSize, int queueExpireMinutes, int dailyFreeChances) {
+    public record Matching(int recommendationMaxSize, int queueExpireMinutes, int dailyFreeChances,
+                           boolean requireIdentity) {
     }
 }

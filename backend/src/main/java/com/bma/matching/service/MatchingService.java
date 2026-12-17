@@ -460,8 +460,9 @@ public class MatchingService {
             throw new BusinessException(ErrorCode.PROFILE_INCOMPLETE);
         }
         // S4 → S15 관문(BMA-78/79): 본인인증을 마쳐야 매칭 대기열에 들어갈 수 있다. 완료했으면 재인증 없이 통과.
+        // 로컬 QA 는 app.matching.require-identity=false 로 이 관문을 건너뛸 수 있다(인증 업체 연동 전).
         boolean identityVerified = user.map(User::isIdentityVerified).orElse(false);
-        if (!identityVerified) {
+        if (properties.matching().requireIdentity() && !identityVerified) {
             throw new BusinessException(ErrorCode.IDENTITY_REQUIRED);
         }
         boolean enabled = preferenceRepository.findByIdAndDeleted(userId, YesNo.N)
