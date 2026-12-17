@@ -33,7 +33,13 @@ export default function MatchingWaitingPage() {
     let timer: ReturnType<typeof setTimeout>;
     function apply(next: MatchingState) {
       if (controller.signal.aborted || cancelPending.current) return;
-      setState(next);
+      // waitedSeconds is whole seconds, so each poll's startedAt lands up to a second off.
+      // Keep the first one: re-basing every 2s made the timer stall and then skip a second.
+      setState((previous) =>
+        previous?.status === 'waiting' && next.status === 'waiting'
+          ? { ...next, startedAt: previous.startedAt }
+          : next,
+      );
       setNow(Date.now());
       if (next.status === 'matched')
         navigate(`/matching/${next.matchId}/reveal`, { replace: true });
@@ -60,7 +66,9 @@ export default function MatchingWaitingPage() {
           navigate('/profile/edit', { replace: true });
         } else setError(code === 'MATCH_006' ? (reason as Error).message : true);
       });
-    const clock = setInterval(() => setNow(Date.now()), 1000);
+    // Ticks faster than once a second so each second shows for a full second, whatever
+    // the offset between startedAt and when this effect began.
+    const clock = setInterval(() => setNow(Date.now()), 200);
     return () => {
       mounted.current = false;
       controller.abort();
@@ -79,6 +87,9 @@ export default function MatchingWaitingPage() {
     if (cancelPending.current) return;
     cancelPending.current = true;
     setCancelling(true);
+    // "나중에 하기" on the error view: the user is leaving, and the DELETE usually fails for
+    // the same reason the page did. Any queue left behind expires on its own after 5 minutes.
+    const leaving = Boolean(error);
     try {
       const result = await cancelMatching();
       if (!mounted.current) return;
@@ -86,7 +97,9 @@ export default function MatchingWaitingPage() {
         replace: true,
       });
     } catch {
-      if (mounted.current) {
+      if (!mounted.current) return;
+      if (leaving) navigate('/', { replace: true });
+      else {
         showToast(toastMessages.networkError);
         setAttempt((value) => value + 1);
       }

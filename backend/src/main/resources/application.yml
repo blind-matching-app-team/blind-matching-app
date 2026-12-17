@@ -165,6 +165,9 @@ app:
     queue-sweep-ms: ${MATCHING_QUEUE_SWEEP_MS:5000}
     # 하루에 무료로 매칭 대기열에 들어갈 수 있는 횟수(BMA-17 "매칭 기회"). 넘기면 매칭기회 이용권을 소모한다.
     daily-free-chances: ${MATCHING_DAILY_FREE_CHANCES:3}
+    # 대기열 진입 전 본인인증(S15) 요구 여부. 운영은 반드시 true.
+    # 인증 업체 연동 전 로컬 QA 에서만 false 로 끈다(docker-compose 기본값).
+    require-identity: ${MATCHING_REQUIRE_IDENTITY:true}
 
   mail:
     # log: 발송하지 않고 링크를 로그에 남긴다(기본, 로컬). smtp: spring.mail.* 설정으로 실제 발송.
