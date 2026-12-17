@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { getUserId } from '../lib/auth';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { saveProfile, uploadProfilePhoto } from '../api/profile';
+import { getMyPhoto, getMyProfile, saveProfile, uploadProfilePhoto } from '../api/profile';
 import { regions } from '../data/regions';
-import { mbtiOptions, profileKey, readProfile, type ProfileDraft } from '../lib/profileDraft';
+import {
+  mbtiOptions,
+  mergeServerProfile,
+  profileKey,
+  readProfile,
+  type ProfileDraft,
+} from '../lib/profileDraft';
 import './ProfileSetupPage.css';
 import ProfileLifestyleFields from '../components/ProfileLifestyleFields';
 import { emptyLifestyle, validateLifestyle, type ProfileLifestyle } from '../lib/profileLifestyle';
@@ -29,12 +36,49 @@ export default function ProfileSetupPage() {
     heading.current?.focus();
   }, [step]);
   const [form, setForm] = useState(readProfile);
+  const [loading, setLoading] = useState(true);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const nicknameTooLong = Array.from(form.nickname).length > 10;
-  const busy = uploading || saving;
+  const busy = loading || uploading || saving;
+  const userId = getUserId();
+
+  // The form starts from the logged-in account's server profile; the local draft only
+  // fills fields the backend does not store yet.
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.allSettled([getMyProfile(), getMyPhoto(controller.signal)]).then(([profile, image]) => {
+      if (controller.signal.aborted) return;
+      if (profile.status === 'fulfilled') {
+        const next = profile.value
+          ? mergeServerProfile(readProfile(), profile.value)
+          : readProfile();
+        setForm(next);
+        try {
+          localStorage.setItem(profileKey(), JSON.stringify(next));
+        } catch {
+          /* The form still works without the draft copy. */
+        }
+      } else {
+        setError('내 프로필을 불러오지 못했어요. 잠시 후 다시 시도해주세요.');
+      }
+      if (image.status === 'fulfilled' && image.value) {
+        setPhoto(URL.createObjectURL(image.value));
+      }
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [userId]);
+
+  useEffect(
+    () => () => {
+      if (photo) URL.revokeObjectURL(photo);
+    },
+    [photo],
+  );
 
   function moveTo(next: number) {
     setError('');
@@ -75,7 +119,7 @@ export default function ProfileSetupPage() {
     try {
       localStorage.setItem(profileKey(), JSON.stringify(next));
     } catch {
-      setError('입력값을 임시 저장하지 못했어요. 더 작은 사진을 선택해주세요.');
+      setError('입력값을 임시 저장하지 못했어요.');
     }
   }
 
@@ -96,7 +140,8 @@ export default function ProfileSetupPage() {
       // Reject corrupted files before replacing the existing photo.
       const bitmap = await createImageBitmap(file);
       bitmap.close();
-      update({ photo: await uploadProfilePhoto(file) });
+      await uploadProfilePhoto(file);
+      setPhoto(URL.createObjectURL(file));
     } catch {
       setPhotoError('사진을 불러오지 못했어요. 다른 사진으로 다시 시도해주세요.');
     } finally {
@@ -165,11 +210,11 @@ export default function ProfileSetupPage() {
                   type="button"
                   className="profile-photo-button"
                   onClick={() => photoInput.current?.click()}
-                  aria-label={form.photo ? '프로필 사진 변경' : '프로필 사진 업로드'}
+                  aria-label={photo ? '프로필 사진 변경' : '프로필 사진 업로드'}
                   aria-describedby="photo-format"
                 >
-                  {form.photo ? (
-                    <img src={form.photo} alt="내 프로필 사진" />
+                  {photo ? (
+                    <img src={photo} alt="내 프로필 사진" />
                   ) : (
                     <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
                       <circle cx="24" cy="17" r="8" stroke="currentColor" strokeWidth="2" />
@@ -193,7 +238,11 @@ export default function ProfileSetupPage() {
                   onChange={upload}
                 />
                 <p id="photo-format" className="profile-photo-format">
-                  {uploading ? '사진을 업로드하고 있어요…' : '사진 1장 · JPG, PNG, WebP · 최대 2MB'}
+                  {loading
+                    ? '내 프로필을 불러오는 중…'
+                    : uploading
+                      ? '사진을 업로드하고 있어요…'
+                      : '사진 1장 · JPG, PNG, WebP · 최대 2MB'}
                 </p>
                 {photoError && (
                   <p className="profile-setup-error" role="alert">

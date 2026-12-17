@@ -44,15 +44,34 @@ export async function getMyPhoto(signal: AbortSignal) {
   return response.blob();
 }
 
+// PROFILE_API.md §4. Replaces the existing photo; the bytes are read back via getMyPhoto.
 export async function uploadProfilePhoto(file: File) {
   const body = new FormData();
-  body.append('photo', file);
-  const result = await apiRequest<{ data: { url: string } }>(
-    '/api/mock/profile/photo',
-    { method: 'POST', body },
-    true,
-  );
-  return result.data.url;
+  body.append('file', file);
+  await apiRequest('/api/v1/users/me/image', { method: 'POST', body }, true);
+}
+
+export type MyProfile = {
+  nickname: string | null;
+  birthDate: string | null;
+  genderCode: string | null;
+  regionCode: string | null;
+  regionSidoCode: string | null;
+  mbtiCode: string | null;
+  occupation: string | null;
+  heightCm: number | null;
+  introduction: string | null;
+};
+
+// PROFILE_API.md §1. USER_002 (no profile row yet) means an empty profile, not a failure.
+export async function getMyProfile(): Promise<MyProfile | null> {
+  try {
+    const result = await apiRequest<{ data: MyProfile }>('/api/v1/users/me/profile', {}, true);
+    return result.data;
+  } catch (error) {
+    if ((error as { cause?: { code?: string } }).cause?.code === 'USER_002') return null;
+    throw error;
+  }
 }
 // PROFILE_API.md §2. Region codes in data/regions.ts match the backend seed (V7).
 export async function saveProfile(profile: ProfileDraft) {

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import ConfirmModal from './ConfirmModal';
 import { confirmationContent } from './feedbackContent';
 import { clearAuthSession, getUserId } from '../lib/auth';
-import { getMyAccount, type MyAccount } from '../api/profile';
+import { getMyAccount, getMyPhoto, type MyAccount } from '../api/profile';
 import './SidebarNav.css';
 import { useChatStore } from '../lib/chatStore';
 
@@ -15,6 +15,7 @@ export type SidebarNavProps = {
 
 // Shared across page navigations so the footer does not flash empty on every route.
 let cachedAccount: MyAccount | null = null;
+let cachedPhoto: { userId: number; url: string | null } | null = null;
 
 const navItems: Array<{ id: SidebarItemId; label: string; badge: number }> = [
   { id: 'matching', label: '매칭', badge: 0 },
@@ -29,6 +30,7 @@ export default function SidebarNav({ activeItem }: SidebarNavProps) {
   const [account, setAccount] = useState(() =>
     cachedAccount?.userId === userId ? cachedAccount : null,
   );
+  const [photo, setPhoto] = useState(() => (cachedPhoto?.userId === userId ? cachedPhoto : null));
   const { rooms } = useChatStore();
   const unreadTotal = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -53,8 +55,26 @@ export default function SidebarNav({ activeItem }: SidebarNavProps) {
     };
   }, [userId]);
 
+  // Refetched on every mount so a photo changed in S3 shows up on the next page.
+  useEffect(() => {
+    if (userId === null) return;
+    const controller = new AbortController();
+    getMyPhoto(controller.signal)
+      .then((blob) => {
+        const previous = cachedPhoto?.url;
+        cachedPhoto = { userId, url: blob ? URL.createObjectURL(blob) : null };
+        if (previous) URL.revokeObjectURL(previous);
+        setPhoto(cachedPhoto);
+      })
+      .catch(() => {
+        /* Avatar falls back to the nickname initial. */
+      });
+    return () => controller.abort();
+  }, [userId]);
+
   const currentAccount = account?.userId === userId ? account : null;
   const nickname = currentAccount?.nickname ?? null;
+  const photoUrl = photo?.userId === userId ? photo.url : null;
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 860px)');
@@ -137,10 +157,12 @@ export default function SidebarNav({ activeItem }: SidebarNavProps) {
       </nav>
 
       <div className="sidebar-user">
-        <div className="user-avatar">{Array.from(nickname ?? '')[0] || '•'}</div>
+        <div className="user-avatar">
+          {photoUrl ? <img src={photoUrl} alt="" /> : Array.from(nickname ?? '')[0] || '•'}
+        </div>
         <div className="user-meta">
           <strong>{currentAccount ? nickname || '닉네임 미등록' : '내 정보'}</strong>
-          {userId !== null && <span>사용자 #{userId}</span>}
+          {currentAccount?.email && <span>{currentAccount.email}</span>}
         </div>
       </div>
 
