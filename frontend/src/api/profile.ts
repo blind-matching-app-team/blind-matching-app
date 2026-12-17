@@ -1,5 +1,6 @@
 import { apiRequest, getAuthHeaders, refreshAccessToken } from '../lib/auth';
-import type { ProfileDraft } from '../lib/profileDraft';
+import { profileKey, type ProfileDraft } from '../lib/profileDraft';
+import { setupKey } from '../lib/preferences';
 
 export type MyAccount = {
   userId: number;
@@ -14,10 +15,10 @@ export async function withdrawAccount() {
   await apiRequest('/api/v1/users/me', { method: 'DELETE' }, true);
 }
 
-// Phase 2 contract; swap for PUT /api/v1/users/me/password when integrated.
+// ACCOUNT_API.md §4. 400 AUTH_015 wrong current password, 409 AUTH_016 social-only account.
 export async function changePassword(currentPassword: string, newPassword: string) {
   await apiRequest(
-    '/api/mock/users/me/password',
+    '/api/v1/users/me/password',
     { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) },
     true,
   );
@@ -92,6 +93,9 @@ export async function saveProfile(profile: ProfileDraft) {
     },
     true,
   );
-  // Lifestyle answers have no backend fields yet, so the mock keeps them with the draft.
-  return apiRequest('/api/mock/profile', { method: 'PUT', body: JSON.stringify(profile) }, true);
+  // Lifestyle answers have no backend fields yet, so they stay in the local draft. Written
+  // here rather than through an MSW handler: when the service worker is not controlling the
+  // page, a /api/mock request reaches the real server and fails with a 500.
+  localStorage.setItem(profileKey(), JSON.stringify(profile));
+  localStorage.setItem(setupKey('profile-completed'), 'true');
 }

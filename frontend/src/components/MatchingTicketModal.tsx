@@ -34,7 +34,7 @@ function benefitLines({ benefit }: Product) {
   ].filter(Boolean) as string[];
 }
 
-/** CM-13~17 이용권 구매 모달. Payment runs through the mock until the Toss widget lands. */
+/** CM-13~17 이용권 구매 모달. Until the Toss widget lands, api/payments sends stub keys. */
 export default function MatchingTicketModal({
   open,
   onClose,

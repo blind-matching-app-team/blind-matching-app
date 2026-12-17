@@ -5,10 +5,9 @@ type TokenStatus = 'valid' | 'invalid' | 'expired' | 'error';
 export type TokenResult = { token: string; status: TokenStatus };
 
 export function getTokenError(error: unknown): TokenStatus {
-  if (error instanceof PasswordResetError) {
-    if (error.code === 'RESET_TOKEN_EXPIRED') return 'expired';
-    if (error.code === 'RESET_TOKEN_INVALID') return 'invalid';
-  }
+  // The server does not tell expired from used or superseded links: every case is AUTH_017,
+  // shown as the link-expired error page (PASSWORD_RESET_API.md §2, S13-09 v1.4).
+  if (error instanceof PasswordResetError && error.code === 'AUTH_017') return 'expired';
   return 'error';
 }
 

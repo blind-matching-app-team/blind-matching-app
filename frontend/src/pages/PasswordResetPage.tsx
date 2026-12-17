@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLoaderData, useNavigate } from 'react-router-dom';
-import { requestPasswordReset, resetPassword } from '../api/passwordReset';
+import { PasswordResetError, requestPasswordReset, resetPassword } from '../api/passwordReset';
 import PasswordRules from '../components/PasswordRules';
 import ErrorPage from './ErrorPage';
 import { useToast } from '../components/useToast';
@@ -145,7 +145,10 @@ function NewPasswordForm({ result }: { result: TokenResult }) {
       navigate('/login', { replace: true });
     } catch (error) {
       const nextStatus = getTokenError(error);
-      if (nextStatus === 'error') showToast(toastMessages.networkError);
+      // COMMON_001: the server rejected the password itself (rules mirror the client's).
+      if (error instanceof PasswordResetError && error.code === 'COMMON_001')
+        showToast(error.message);
+      else if (nextStatus === 'error') showToast(toastMessages.networkError);
       else setStatus(nextStatus);
     } finally {
       pending.current = false;

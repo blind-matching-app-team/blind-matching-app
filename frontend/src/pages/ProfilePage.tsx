@@ -114,9 +114,18 @@ export default function ProfilePage() {
       return;
     }
 
-    if (id === 'history' || id === 'blocked' || id === 'alerts') {
-      showToast(toastMessages.comingSoon);
+    if (id === 'history') {
+      navigate('/profile/payments');
+      return;
     }
+
+    if (id === 'blocked') {
+      navigate('/profile/blocks');
+      return;
+    }
+
+    // No backend for notification settings yet (ACCOUNT_API.md: S8-13 is front-only).
+    if (id === 'alerts') showToast(toastMessages.comingSoon);
   };
 
   const handleLogout = () => {

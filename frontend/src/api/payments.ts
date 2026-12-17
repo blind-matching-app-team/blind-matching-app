@@ -18,8 +18,7 @@ export type Product = {
   };
 };
 
-// Phase 2 contract; swap /api/mock for /api/v1 when the payment widget is integrated.
-const BASE = '/api/mock/payments';
+const BASE = '/api/v1/payments';
 
 export async function readProducts(signal: AbortSignal) {
   const result = await apiRequest<{ data: Product[] }>(`${BASE}/products`, { signal }, true);
@@ -35,12 +34,20 @@ export async function readSubscription(signal: AbortSignal) {
   return result.data;
 }
 
-// The real flow first opens the Toss payment widget and sends its orderId/paymentKey;
-// the mock settles the order directly.
+// Toss rule: 6~64 chars of letters, digits, - and _ (PAYMENT_API.md §2).
+const newOrderId = () => `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+// The Toss payment widget is not integrated yet. Until it is, the paymentKey/authKey below are
+// placeholders the backend's stub gateway (PAYMENT_GATEWAY=stub, the local default) accepts;
+// with PAYMENT_GATEWAY=toss they are rejected as PAY_002. Swap in the widget's values here.
 export async function purchaseItem(productCode: string) {
+  const orderId = newOrderId();
   await apiRequest(
     `${BASE}/consumable`,
-    { method: 'POST', body: JSON.stringify({ productCode }) },
+    {
+      method: 'POST',
+      body: JSON.stringify({ productCode, orderId, paymentKey: `stub-${orderId}` }),
+    },
     true,
   );
 }
@@ -48,7 +55,10 @@ export async function purchaseItem(productCode: string) {
 export async function subscribe(productCode: string) {
   await apiRequest(
     `${BASE}/subscription`,
-    { method: 'POST', body: JSON.stringify({ productCode }) },
+    {
+      method: 'POST',
+      body: JSON.stringify({ productCode, authKey: `stub-auth-${Date.now()}` }),
+    },
     true,
   );
 }

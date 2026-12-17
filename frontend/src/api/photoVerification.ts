@@ -8,8 +8,7 @@ export type PhotoVerificationStatus = {
   lastResult: 'PASS' | 'FAIL' | 'ERROR' | null;
 };
 
-// Phase 2 contract; swap /api/mock for /api/v1 when the API subtask is integrated.
-const BASE = '/api/mock/verification/photo';
+const BASE = '/api/v1/verification/photo';
 
 export async function readPhotoVerification(signal: AbortSignal) {
   const result = await apiRequest<{ data: PhotoVerificationStatus }>(

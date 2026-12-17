@@ -13,6 +13,8 @@ export type LoginResponse = {
   expiresIn: number;
   userId: number;
   profileCompleted: boolean;
+  // ONBOARDING_API.md §1: S2 answers, independent of the S3 profile.
+  onboardingCompleted: boolean;
 };
 
 export type SignupResponse = {
