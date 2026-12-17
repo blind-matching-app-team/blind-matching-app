@@ -19,10 +19,14 @@ import ProfileSetupPage from '../pages/ProfileSetupPage';
 import OnboardingPage from '../pages/OnboardingPage';
 import SuspendedPage from '../pages/SuspendedPage';
 import PasswordResetPage, { ForgotPasswordPage } from '../pages/PasswordResetPage';
+import { PrivacyPage, TermsPage } from '../pages/PolicyPage';
 
 const router = createBrowserRouter([
   { path: '*', element: <ErrorPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  // Public: opened from the signup form before an account exists.
+  { path: '/terms', element: <TermsPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
   {
     path: '/reset-password',
     loader: passwordResetLoader,
