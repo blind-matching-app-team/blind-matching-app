@@ -36,24 +36,30 @@ export type AdminReportDetail = AdminReportSummary & { auditLogs: AuditLog[] };
 export type ReportCounts = { pending: number; done: number; all: number };
 export type AdminAccount = { userId: number; email: string; userRole: string };
 
-// Phase 2 contract; swap /api/mock/admin for /api/v1/admin when the API subtask is integrated.
+// ADMIN_REPORT_API.md §1: there is no admin profile endpoint; S12-09 reads GET /users/me.
+// A non-admin gets the AUTH_005 the /admin APIs would answer, so the page shows its 403 view.
 export async function readAdminAccount(signal: AbortSignal) {
-  const result = await apiRequest<{ data: AdminAccount }>('/api/mock/admin/me', { signal }, true);
+  const result = await apiRequest<{ data: AdminAccount }>('/api/v1/users/me', { signal }, true);
+  if (result.data.userRole !== 'ADMIN') {
+    const cause = Object.assign(new Error('관리자 권한이 필요합니다.'), { code: 'AUTH_005' });
+    throw new Error(cause.message, { cause });
+  }
   return result.data;
 }
 
 export async function readReports(status: ReportFilter, signal: AbortSignal) {
-  const result = await apiRequest<{ data: AdminReportSummary[] }>(
-    `/api/mock/admin/reports?status=${status}`,
+  // Paged (PageResponse); the S12 list shows the newest 100 of a tab.
+  const result = await apiRequest<{ data: { content: AdminReportSummary[] } }>(
+    `/api/v1/admin/reports?status=${status}&size=100`,
     { signal },
     true,
   );
-  return result.data;
+  return result.data.content;
 }
 
 export async function readReportCounts(signal: AbortSignal) {
   const result = await apiRequest<{ data: ReportCounts }>(
-    '/api/mock/admin/reports/counts',
+    '/api/v1/admin/reports/counts',
     { signal },
     true,
   );
@@ -62,7 +68,7 @@ export async function readReportCounts(signal: AbortSignal) {
 
 export async function readReport(reportId: number, signal: AbortSignal) {
   const result = await apiRequest<{ data: AdminReportDetail }>(
-    `/api/mock/admin/reports/${reportId}`,
+    `/api/v1/admin/reports/${reportId}`,
     { signal },
     true,
   );
@@ -73,7 +79,7 @@ export async function reviewReport(reportId: number, decision: 'APPROVE' | 'REJE
   const result = await apiRequest<{
     data: { report: AdminReportSummary; actionTaken: SanctionAction; reportCountAfter: number };
   }>(
-    `/api/mock/admin/reports/${reportId}/review`,
+    `/api/v1/admin/reports/${reportId}/review`,
     // Omitting `action` lets the server pick the BMA-30 step from the accumulated count.
     { method: 'POST', body: JSON.stringify({ decision }) },
     true,

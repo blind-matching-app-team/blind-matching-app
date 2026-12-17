@@ -10,11 +10,13 @@ import ChatListPage from '../pages/ChatListPage';
 import ChatPage from '../pages/ChatPage';
 import HomePage from '../pages/HomePage';
 import NotificationPage from '../pages/NotificationPage';
+import { BlockedUsersPage, PaymentHistoryPage } from '../pages/AccountListPage';
 import ProfilePage from '../pages/ProfilePage';
 import PreferencesPage from '../pages/PreferencesPage';
 import IdentityVerificationPage from '../pages/IdentityVerificationPage';
 import PhotoVerificationPage from '../pages/PhotoVerificationPage';
-import ProfileSetupPage, { OnboardingConnectionPage } from '../pages/ProfileSetupPage';
+import ProfileSetupPage from '../pages/ProfileSetupPage';
+import OnboardingPage from '../pages/OnboardingPage';
 import SuspendedPage from '../pages/SuspendedPage';
 import PasswordResetPage, { ForgotPasswordPage } from '../pages/PasswordResetPage';
 
@@ -68,11 +70,13 @@ const router = createBrowserRouter([
         path: '/profile/edit',
         element: <ProfileSetupPage />,
       },
-      { path: '/onboarding', element: <OnboardingConnectionPage /> },
+      { path: '/onboarding', element: <OnboardingPage /> },
       {
         path: '/profile/preferences',
         element: <PreferencesPage />,
       },
+      { path: '/profile/payments', element: <PaymentHistoryPage /> },
+      { path: '/profile/blocks', element: <BlockedUsersPage /> },
       { path: '/identity-verification', element: <IdentityVerificationPage /> },
       { path: '/profile/photo-verification', element: <PhotoVerificationPage /> },
       // Admin role is enforced by the API (AUTH_005); the page renders without the user sidebar.

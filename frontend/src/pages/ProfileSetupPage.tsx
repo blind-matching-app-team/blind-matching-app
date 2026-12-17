@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { getUserId } from '../lib/auth';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { getMyPhoto, getMyProfile, saveProfile, uploadProfilePhoto } from '../api/profile';
 import { regions } from '../data/regions';
 import {
@@ -412,19 +412,6 @@ export default function ProfileSetupPage() {
             )}
           </fieldset>
         </form>
-      </section>
-    </main>
-  );
-}
-
-// S2 is owned by the onboarding ticket. Preserve navigation until it is connected.
-export function OnboardingConnectionPage() {
-  return (
-    <main className="profile-setup-shell">
-      <section className="profile-setup-card">
-        <h1>온보딩</h1>
-        <p>온보딩 화면은 준비 중이에요. 입력한 프로필은 유지돼요.</p>
-        <Link to="/profile/edit">프로필 설정으로 돌아가기</Link>
       </section>
     </main>
   );

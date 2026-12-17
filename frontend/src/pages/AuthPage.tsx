@@ -157,7 +157,10 @@ export default function AuthPage() {
           return;
         }
 
-        navigate(initialSetupPath(response.data.profileCompleted), { replace: true });
+        navigate(
+          initialSetupPath(response.data.profileCompleted, response.data.onboardingCompleted),
+          { replace: true },
+        );
         return;
       }
 

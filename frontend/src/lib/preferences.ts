@@ -39,8 +39,10 @@ export function validatePreferences(value: Preferences): string {
     return '최대 나이는 최소 나이보다 크거나 같아야 해요.';
   return '';
 }
-export function initialSetupPath(profileCompleted: boolean) {
+export function initialSetupPath(profileCompleted: boolean, onboardingCompleted = true) {
   const mock = import.meta.env.DEV;
+  // ONBOARDING_API.md §1: S2 → S3 → hub.
+  if (!onboardingCompleted) return '/onboarding';
   if (
     !profileCompleted &&
     !(mock && localStorage.getItem(setupKey('profile-completed')) === 'true')
