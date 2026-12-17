@@ -1,5 +1,5 @@
 import { apiRequest } from '../lib/auth';
-import type { Preferences } from '../lib/preferences';
+import { setupKey, type Preferences } from '../lib/preferences';
 import { readIdentityStatus } from './identity';
 
 // PREFERENCE_API.md §2. The backend needs a region, so "지역 제한 없음" keeps the server
@@ -20,15 +20,9 @@ export async function savePreferences(preferences: Preferences) {
       true,
     );
   }
-  // The mock still keeps the draft and the setup flag used by initialSetupPath.
-  await apiRequest(
-    '/api/mock/preferences',
-    {
-      method: 'PUT',
-      body: JSON.stringify(preferences),
-    },
-    true,
-  );
+  // Kept locally for initialSetupPath and the S4 form (no MSW round trip; see saveProfile).
+  localStorage.setItem(setupKey('preferences'), JSON.stringify(preferences));
+  localStorage.removeItem(setupKey('preferences-draft'));
   const status = await readIdentityStatus(new AbortController().signal);
   return { data: { identityVerified: status.verified } };
 }
