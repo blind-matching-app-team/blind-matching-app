@@ -1,91 +1,86 @@
-import { markNotificationsRead, useChatStore } from '../lib/chatStore';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SidebarNav from '../components/SidebarNav';
+import {
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  notificationRoute,
+  type NotificationItem,
+} from '../api/notifications';
+import { toastMessages } from '../components/feedbackContent';
+import { useToast } from '../components/useToast';
+import { getUserId } from '../lib/auth';
 
-type NotificationType = 'verification' | 'next-step' | 'warning' | 'match-ended';
-
-type NotificationItem = {
-  id: number;
-  type: NotificationType;
-  title: string;
-  message: string;
-  time: string;
-  unread: boolean;
+// Icon by event (S7-11~14 have their own), falling back to the type group.
+const eventMeta: Record<string, { iconBg: string; icon: string }> = {
+  MATCH_UNVERIFIED_PARTNER: { iconBg: '#FCEBEB', icon: '⚠' },
+  REVEAL_REQUESTED: { iconBg: '#FBEAF0', icon: '✦' },
+  WARNING_ISSUED: { iconBg: '#FCEBEB', icon: '!' },
+  MATCH_ENDED: { iconBg: '#F1EFE8', icon: '✓' },
+};
+const typeMeta: Record<NotificationItem['type'], { iconBg: string; icon: string }> = {
+  MATCH: { iconBg: '#FBEAF0', icon: '♡' },
+  MESSAGE: { iconBg: '#E1F5EE', icon: '✉' },
+  REVEAL: { iconBg: '#FBEAF0', icon: '✦' },
+  REPORT: { iconBg: '#FCEBEB', icon: '!' },
+  SYSTEM: { iconBg: '#F1EFE8', icon: '🔔' },
 };
 
-const initialNotifications: NotificationItem[] = [
-  {
-    id: 1,
-    type: 'verification',
-    title: '미인증 상대 알림',
-    message: '상대방은 아직 사진 인증을 완료하지 않았어요',
-    time: '2시간 전',
-    unread: true,
-  },
-  {
-    id: 2,
-    type: 'next-step',
-    title: '다음 단계 요청 도착',
-    message: '???님이 다음 단계를 요청했어요',
-    time: '5시간 전',
-    unread: true,
-  },
-  {
-    id: 3,
-    type: 'warning',
-    title: '경고 조치 알림',
-    message: '안전한 이용을 위해 경고 조치가 적용됐어요. 반복 시 이용이 제한될 수 있어요',
-    time: '1일 전',
-    unread: false,
-  },
-  {
-    id: 4,
-    type: 'match-ended',
-    title: '매칭 종료 알림',
-    message: '매칭이 종료됐어요',
-    time: '2일 전',
-    unread: false,
-  },
-];
-
-const typeMeta: Record<NotificationType, { iconBg: string; icon: string; route: string }> = {
-  verification: { iconBg: '#FCEBEB', icon: '⚠', route: '/' },
-  'next-step': { iconBg: '#FBEAF0', icon: '✦', route: '/' },
-  warning: { iconBg: '#FCEBEB', icon: '!', route: '/suspended' },
-  'match-ended': { iconBg: '#F1EFE8', icon: '✓', route: '/' },
-};
+// createdDate is server local time without a zone (KST), as elsewhere in the API.
+function timeAgo(createdDate: string) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(createdDate).getTime()) / 60000));
+  if (minutes < 1) return '방금 전';
+  if (minutes < 60) return `${minutes}분 전`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}시간 전`;
+  return `${Math.floor(minutes / (60 * 24))}일 전`;
+}
 
 export default function NotificationPage() {
   const navigate = useNavigate();
-  const { readNotifications } = useChatStore();
-  const notifications = initialNotifications.map((item) => ({
-    ...item,
-    unread: item.unread && !readNotifications.includes(item.id),
-  }));
-  const markAllRead = () => markNotificationsRead(initialNotifications.map((item) => item.id));
+  const showToast = useToast();
+  const userId = getUserId();
+  const [items, setItems] = useState<NotificationItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const handleNotificationClick = (item: NotificationItem) => {
-    markNotificationsRead([item.id]);
-    if (item.type === 'verification') {
-      navigate('/');
-      return;
+  useEffect(() => {
+    const controller = new AbortController();
+    listNotifications(controller.signal)
+      .then((result) => {
+        setItems(result);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [userId, attempt]);
+
+  const markAllRead = async () => {
+    if (!items?.some((item) => !item.read)) return;
+    try {
+      await markAllNotificationsRead();
+      setItems((current) => current?.map((item) => ({ ...item, read: true })) ?? null);
+    } catch {
+      showToast(toastMessages.networkError);
     }
-
-    if (item.type === 'next-step') {
-      navigate('/');
-      return;
-    }
-
-    if (item.type === 'warning') {
-      navigate('/suspended');
-      return;
-    }
-
-    navigate('/');
   };
 
-  const handleEmptyAction = () => {
-    navigate('/');
+  const handleNotificationClick = (item: NotificationItem) => {
+    if (!item.read) {
+      setItems(
+        (current) =>
+          current?.map((entry) =>
+            entry.notificationId === item.notificationId ? { ...entry, read: true } : entry,
+          ) ?? null,
+      );
+      markNotificationRead(item.notificationId).catch(() => {
+        /* The dot comes back on the next visit; navigation should not wait for it. */
+      });
+    }
+    const route = notificationRoute(item);
+    if (route) navigate(route);
   };
 
   return (
@@ -100,7 +95,25 @@ export default function NotificationPage() {
           </button>
         </header>
 
-        {notifications.length === 0 ? (
+        {failed ? (
+          <section className="ui-empty notification-empty" role="alert">
+            <p className="empty-title">알림을 불러오지 못했어요</p>
+            <button
+              type="button"
+              className="ui-button ui-button--primary primary-button large"
+              onClick={() => {
+                setFailed(false);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              다시 시도
+            </button>
+          </section>
+        ) : !items ? (
+          <p role="status" className="notification-loading">
+            알림을 불러오는 중…
+          </p>
+        ) : items.length === 0 ? (
           <section className="ui-empty notification-empty">
             <div className="empty-icon" aria-hidden="true">
               <span>🔔</span>
@@ -109,19 +122,18 @@ export default function NotificationPage() {
             <button
               type="button"
               className="ui-button ui-button--primary primary-button large"
-              onClick={handleEmptyAction}
+              onClick={() => navigate('/')}
             >
               매칭 시작하기
             </button>
           </section>
         ) : (
           <section className="notification-list" aria-label="알림 목록">
-            {notifications.map((item) => {
-              const meta = typeMeta[item.type];
-
+            {items.map((item) => {
+              const meta = eventMeta[item.eventCode] ?? typeMeta[item.type] ?? typeMeta.SYSTEM;
               return (
                 <button
-                  key={item.id}
+                  key={item.notificationId}
                   type="button"
                   className="ui-interactive notification-item"
                   onClick={() => handleNotificationClick(item)}
@@ -132,11 +144,11 @@ export default function NotificationPage() {
 
                   <span className="notification-content">
                     <span className="notification-title">{item.title}</span>
-                    <span className="notification-message">{item.message}</span>
-                    <span className="notification-time">{item.time}</span>
+                    {item.content && <span className="notification-message">{item.content}</span>}
+                    <span className="notification-time">{timeAgo(item.createdDate)}</span>
                   </span>
 
-                  {item.unread && <span className="notification-dot" aria-label="읽지 않은 알림" />}
+                  {!item.read && <span className="notification-dot" aria-label="읽지 않은 알림" />}
                 </button>
               );
             })}

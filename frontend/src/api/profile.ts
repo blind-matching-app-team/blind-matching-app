@@ -14,10 +14,10 @@ export async function withdrawAccount() {
   await apiRequest('/api/v1/users/me', { method: 'DELETE' }, true);
 }
 
-// Phase 2 contract; swap for PUT /api/v1/users/me/password when integrated.
+// ACCOUNT_API.md §4. 400 AUTH_015 wrong current password, 409 AUTH_016 social-only account.
 export async function changePassword(currentPassword: string, newPassword: string) {
   await apiRequest(
-    '/api/mock/users/me/password',
+    '/api/v1/users/me/password',
     { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) },
     true,
   );

@@ -24,7 +24,6 @@ type ChatState = {
   rooms: Room[];
   // False until the first room list arrives, so pages can tell loading from not found.
   loaded: boolean;
-  readNotifications: number[];
 };
 
 // CHAT_ROOM_API.md §1, CHAT_API.md §2.
@@ -48,30 +47,19 @@ export type MessageResponse = {
 
 const listeners = new Set<() => void>();
 let owner = '';
-let state: ChatState = { rooms: [], loaded: false, readNotifications: [] };
+let state: ChatState = { rooms: [], loaded: false };
 let pendingRefresh: Promise<void> | null = null;
 
 function snapshot() {
   const key = `bma-chat-v2-${getUserId() ?? 'guest'}`;
   if (owner !== key) {
     owner = key;
-    let readNotifications: number[] = [];
-    try {
-      readNotifications = JSON.parse(localStorage.getItem(key) || '[]');
-    } catch {
-      /* Notification read marks are a per-device convenience. */
-    }
-    state = { rooms: [], loaded: false, readNotifications };
+    state = { rooms: [], loaded: false };
   }
   return state;
 }
 function update(next: ChatState) {
   state = next;
-  try {
-    localStorage.setItem(owner, JSON.stringify(state.readNotifications));
-  } catch {
-    /* In-memory fallback. */
-  }
   listeners.forEach((listener) => listener());
 }
 
@@ -205,10 +193,6 @@ export function markRoomRead(id: number) {
 export function leaveRoom(id: number) {
   const current = snapshot();
   update({ ...current, rooms: current.rooms.filter((room) => room.id !== id) });
-}
-export function markNotificationsRead(ids: number[]) {
-  const current = snapshot();
-  update({ ...current, readNotifications: [...new Set([...current.readNotifications, ...ids])] });
 }
 export function appendMessage(roomId: number, message: Message) {
   patchRoom(roomId, (room) => {

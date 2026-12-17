@@ -4,6 +4,7 @@ import ConfirmModal from './ConfirmModal';
 import { confirmationContent } from './feedbackContent';
 import { clearAuthSession, getUserId } from '../lib/auth';
 import { getMyAccount, getMyPhoto, type MyAccount } from '../api/profile';
+import { readUnreadCount } from '../api/notifications';
 import './SidebarNav.css';
 import { useChatStore } from '../lib/chatStore';
 
@@ -31,6 +32,7 @@ export default function SidebarNav({ activeItem }: SidebarNavProps) {
     cachedAccount?.userId === userId ? cachedAccount : null,
   );
   const [photo, setPhoto] = useState(() => (cachedPhoto?.userId === userId ? cachedPhoto : null));
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const { rooms } = useChatStore();
   const unreadTotal = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -71,6 +73,18 @@ export default function SidebarNav({ activeItem }: SidebarNavProps) {
       });
     return () => controller.abort();
   }, [userId]);
+
+  // NOTIFICATION_API.md §2. Refetched per page, so reading alerts clears the badge on the next route.
+  useEffect(() => {
+    if (userId === null) return;
+    const controller = new AbortController();
+    readUnreadCount(controller.signal)
+      .then(setUnreadAlerts)
+      .catch(() => {
+        /* No badge rather than a wrong one. */
+      });
+    return () => controller.abort();
+  }, [userId, activeItem]);
 
   const currentAccount = account?.userId === userId ? account : null;
   const nickname = currentAccount?.nickname ?? null;
@@ -129,7 +143,12 @@ export default function SidebarNav({ activeItem }: SidebarNavProps) {
 
   const mappedItems = navItems.map((item) => ({
     ...item,
-    badge: item.id === 'chat' ? unreadTotal : item.badge,
+    badge:
+      item.id === 'chat'
+        ? unreadTotal
+        : item.id === 'alerts' && activeItem !== 'alerts'
+          ? unreadAlerts
+          : item.badge,
   }));
 
   const menuContent = (
