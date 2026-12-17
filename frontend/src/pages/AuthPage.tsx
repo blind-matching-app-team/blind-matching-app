@@ -203,13 +203,6 @@ export default function AuthPage() {
     console.log(`${provider} OAuth click`);
   };
 
-  const handleDevBypassLogin = () => {
-    sessionStorage.setItem('bma_access_token', 'dev-test-access-token');
-    sessionStorage.setItem('bma_refresh_token', 'dev-test-refresh-token');
-    sessionStorage.setItem('bma_user_id', '1');
-    navigate('/', { replace: true });
-  };
-
   const passwordLineClass = mode === 'signup' ? 'auth-form signup-form' : 'auth-form login-form';
 
   return (
@@ -410,16 +403,6 @@ export default function AuthPage() {
             {mode === 'login' ? '회원가입' : '로그인'}
           </button>
         </div>
-
-        {import.meta.env.DEV && (
-          <button
-            type="button"
-            className="ui-interactive dev-login-button"
-            onClick={handleDevBypassLogin}
-          >
-            개발용 임시 로그인
-          </button>
-        )}
       </div>
     </div>
   );
