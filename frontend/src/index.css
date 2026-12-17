@@ -1073,18 +1073,6 @@ a {
   font-weight: 600;
 }
 
-.dev-login-button {
-  width: 100%;
-  margin-top: 14px;
-  border: 1px dashed #d7b0c0;
-  background: #fff8fa;
-  color: #993556;
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .suspended-card {
   padding-top: 18px;
 }
